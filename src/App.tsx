@@ -16,6 +16,8 @@ import MedicationsPage from '@/pages/Medications'
 import EmotionalDiaryPage from '@/pages/EmotionalDiary'
 import AiAnalysesPage from '@/pages/AiAnalyses'
 import MetricDetailPage from '@/pages/MetricDetail'
+import MetricsCatalogPage from '@/pages/MetricsCatalog'
+import MetricsCategoryPage from '@/pages/MetricsCategory'
 import ProfilePage from '@/pages/Profile'
 import { ProfileScorePage } from '@/pages/ProfileScore'
 import BiomarkersPanelPage from '@/pages/BiomarkersPanel'
@@ -62,6 +64,9 @@ export default function App() {
               <Route path="/diario-emocional" element={<EmotionalDiaryPage />} />
               <Route path="/analises" element={<AiAnalysesPage />} />
               <Route path="/metrics/:tipo" element={<MetricDetailPage />} />
+              {/* Lista "Todos" de métricas e página por métrica (só cliente) */}
+              <Route path="/metricas" element={<MetricsCatalogPage />} />
+              <Route path="/metricas/:categoria" element={<MetricsCategoryPage />} />
             </Route>
 
             {/* Rota exclusiva para profissionais da Clínica Soul */}

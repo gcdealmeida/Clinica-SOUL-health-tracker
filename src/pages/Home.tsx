@@ -33,6 +33,7 @@ import {
   Droplets,
   ClipboardList,
   Pill,
+  ChevronRight,
 } from 'lucide-react'
 import {
   buildMetricCards,
@@ -248,14 +249,23 @@ export default function HomePage() {
         <section className="space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="font-display text-base font-semibold text-foreground">Métricas</h2>
-            <button
-              type="button"
-              onClick={() => setEditingCards((v) => !v)}
-              className="text-xs text-emerald-600 hover:underline flex items-center gap-1"
-            >
-              {editingCards ? 'Concluir' : 'Editar'}
-              <Pencil className="h-3 w-3" />
-            </button>
+            <div className="flex items-center gap-3">
+              <Link
+                to="/metricas"
+                className="text-xs text-emerald-600 hover:underline flex items-center gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                Todos
+                <ChevronRight className="h-3 w-3" aria-hidden="true" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => setEditingCards((v) => !v)}
+                className="text-xs text-emerald-600 hover:underline flex items-center gap-1"
+              >
+                {editingCards ? 'Concluir' : 'Editar'}
+                <Pencil className="h-3 w-3" />
+              </button>
+            </div>
           </div>
 
           {editingCards ? (
