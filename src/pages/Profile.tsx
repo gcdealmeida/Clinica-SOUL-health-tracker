@@ -24,8 +24,6 @@ import { loadDashboardPreferences } from '@/services/preferences'
 import { computePreventiveHealthScore, PreventiveHealthScoreData } from '@/lib/preventiveScore'
 import { computeScoreGeral } from '@/components/professional/PatientExtendedTabs'
 
-import { PreventiveScoreCard } from '@/components/profile/PreventiveScoreCard'
-import { EmotionalScorePanel } from '@/components/profile/EmotionalScorePanel'
 import {
   ProfileOverviewHeader,
   InitialProfileData,
@@ -298,10 +296,6 @@ export const ProfilePage: React.FC = () => {
     navigate('/profile/score-preventivo')
   }
 
-  const handleOpenEmotionalDiary = () => {
-    navigate('/diario-emocional')
-  }
-
   // Abre a página dedicada do Score Emocional — mesmo padrão do clique no Score Preventivo
   const handleOpenEmotionalScore = () => {
     navigate('/profile/score-emocional')
@@ -458,26 +452,13 @@ export const ProfilePage: React.FC = () => {
           </div>
         ) : (
           <div className="space-y-6">
-            {/* 1. BASIC INFO (inclui o Preventive Health Score com destaque) */}
+            {/* 1. BASIC INFO — os scores ficam na caixa dourada do topo e nas páginas dedicadas */}
             {activeTab === 'basic' && (
-              <div id="basic-info-anchor" className="space-y-6 scroll-mt-20">
-                <PreventiveScoreCard
-                  scoreData={scoreResult}
-                  onNavigateTab={(tabId) => setActiveTab(tabId as ProfileTab)}
-                  onNavigateRoute={(routePath) => navigate(routePath)}
-                  metrics={metrics}
-                  biomarkers={biomarkers}
-                  exams={exams}
-                  vaccinations={vaccinations}
-                  lifestyle={lifestyle}
-                />
-
-                {/* Painel próprio do Score Emocional — mesmo padrão do Preventivo */}
-                <EmotionalScorePanel
-                  emotionalLogs={emotionalLogs}
-                  score={emotionalScoreResult}
-                  onOpenDiary={handleOpenEmotionalDiary}
-                />
+              <div id="basic-info-anchor" className="scroll-mt-20">
+                <p className="text-xs text-muted-foreground py-8 text-center">
+                  As informações básicas estão no card de Dados Iniciais no topo da página. Os
+                  scores (Total, Preventivo e Emocional) estão na caixa dourada ao lado.
+                </p>
               </div>
             )}
 
