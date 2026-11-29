@@ -15,6 +15,41 @@ export interface DashboardPreferences {
   bloodType?: string
   weightKg?: number
   contactNotes?: string
+  /** ids de métricas ocultas na página /metricas (customização estilo Guava) */
+  metricsCatalogHidden?: string[]
+}
+
+/** Ids de métricas ocultas na página /metricas; vazio = mostrar tudo. */
+export async function loadMetricsCatalogHidden(): Promise<string[]> {
+  const current = pb.authStore.record
+  if (!current?.id) return []
+  try {
+    const rec = await pb.collection('user_preferences').getFirstListItem(`user = '${current.id}'`)
+    const raw =
+      typeof rec.metrics_catalog_hidden === 'string'
+        ? JSON.parse(rec.metrics_catalog_hidden || 'null')
+        : rec.metrics_catalog_hidden
+    return Array.isArray(raw) ? raw.filter((m) => typeof m === 'string') : []
+  } catch (_) {
+    return []
+  }
+}
+
+/** Salva quais métricas ficam ocultas na página /metricas. */
+export async function saveMetricsCatalogHidden(hidden: string[]): Promise<void> {
+  const current = pb.authStore.record
+  if (!current?.id) throw new Error('Usuário não autenticado')
+  const body = { user: current.id, metrics_catalog_hidden: JSON.stringify(hidden) }
+  try {
+    const rec = await pb.collection('user_preferences').getFirstListItem(`user = '${current.id}'`)
+    await pb.collection('user_preferences').update(rec.id, body)
+  } catch (err: any) {
+    if (err?.status === 404) {
+      await pb.collection('user_preferences').create(body)
+      return
+    }
+    throw err
+  }
 }
 
 export const DEFAULT_DASHBOARD_METRICS: string[] = [

@@ -34,6 +34,18 @@ export function formatRecordWhen(dateTime?: string): string {
   return dd && month ? `${dd}/${month} ${time}`.trim() : normalized
 }
 
+/** Valor numérico do registro (número único); null para pressão/texto/sem valor. */
+export function numericValueOf(m: HealthMetric | undefined): number | null {
+  if (!m) return null
+  if (m.text_value) return null
+  return m.numeric_value ?? null
+}
+
+/** Unidade efetiva do registro (o que foi salvo, ou o padrão da métrica). */
+export function metricUnitOf(m: HealthMetric | undefined, def: MetricVisualConfig): string {
+  return m?.unit || def.defaultUnit
+}
+
 /** Valor do registro com unidade; "—" quando a métrica não tem registro. */
 export function formatMetricValue(m: HealthMetric | undefined, def: MetricVisualConfig): string {
   if (!m) return '—'

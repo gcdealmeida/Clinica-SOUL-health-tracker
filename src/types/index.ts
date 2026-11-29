@@ -145,6 +145,18 @@ export type HealthCategory =
   | 'meditacao'
   | 'sintoma'
   | 'outro'
+  // métricas de relógios/apps (catálogo completo em /metricas)
+  | 'passos'
+  | 'fc'
+  | 'fc_repouso'
+  | 'freq_respiratoria'
+  | 'vo2max'
+  | 'temperatura'
+  | 'body_battery'
+  | 'sleep_score'
+  | 'calorias'
+  | 'distancia'
+  | 'urinacao'
 
 export interface HealthMetric {
   id: string

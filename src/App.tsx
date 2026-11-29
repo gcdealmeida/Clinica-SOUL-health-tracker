@@ -18,6 +18,7 @@ import AiAnalysesPage from '@/pages/AiAnalyses'
 import MetricDetailPage from '@/pages/MetricDetail'
 import MetricsCatalogPage from '@/pages/MetricsCatalog'
 import MetricsCategoryPage from '@/pages/MetricsCategory'
+import MetricsChartsPage from '@/pages/MetricsCharts'
 import ProfilePage from '@/pages/Profile'
 import { ProfileScorePage } from '@/pages/ProfileScore'
 import BiomarkersPanelPage from '@/pages/BiomarkersPanel'
@@ -66,6 +67,7 @@ export default function App() {
               <Route path="/metrics/:tipo" element={<MetricDetailPage />} />
               {/* Lista "Todos" de métricas e página por métrica (só cliente) */}
               <Route path="/metricas" element={<MetricsCatalogPage />} />
+              <Route path="/metricas/charts" element={<MetricsChartsPage />} />
               <Route path="/metricas/:categoria" element={<MetricsCategoryPage />} />
             </Route>
 

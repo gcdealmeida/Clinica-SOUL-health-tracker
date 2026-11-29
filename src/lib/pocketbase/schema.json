@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T10:29:15.863Z",
+  "generatedAt": "2026-11-29T10:48:20.954Z",
   "collections": [
     {
       "name": "users",
@@ -95,7 +95,18 @@
             "sauna",
             "meditacao",
             "outro",
-            "sintoma"
+            "sintoma",
+            "passos",
+            "fc",
+            "fc_repouso",
+            "freq_respiratoria",
+            "vo2max",
+            "temperatura",
+            "body_battery",
+            "sleep_score",
+            "calorias",
+            "distancia",
+            "urinacao"
           ]
         },
         {
@@ -720,6 +731,12 @@
         {
           "name": "contact_notes",
           "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "metrics_catalog_hidden",
+          "type": "json",
           "required": false,
           "system": false
         }

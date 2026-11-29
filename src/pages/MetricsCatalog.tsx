@@ -1,35 +1,52 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ChevronRight, LineChart, Settings2 } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { healthService } from '@/services/health'
 import { HealthMetric } from '@/types'
 import { Navbar } from '@/components/Navbar'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
 import { CATEGORY_DEFINITIONS } from '@/pages/RegisterMetric'
-import { formatMetricValue, formatRecordWhen } from '@/lib/metricsCatalog'
+import { formatMetricValue, formatRecordWhen, numericValueOf } from '@/lib/metricsCatalog'
+import { loadMetricsCatalogHidden } from '@/services/preferences'
+import { MetricsCustomizeDialog } from '@/components/metric/MetricsCustomizeDialog'
 
-/** Lista de todas as métricas do app, com o registro mais recente de cada uma. */
+/** Lista de todas as métricas do app, no estilo lista compacta do Guava:
+ *  nome, valor mais recente com unidade, data relativa e % de variação. */
 export default function MetricsCatalogPage() {
   const navigate = useNavigate()
   const { user } = useAuth()
   const [latest, setLatest] = useState<Record<string, HealthMetric | undefined>>({})
+  const [previous, setPrevious] = useState<Record<string, HealthMetric | undefined>>({})
   const [loading, setLoading] = useState(true)
+  const [hidden, setHidden] = useState<string[]>([])
+  const [customizeOpen, setCustomizeOpen] = useState(false)
 
   useEffect(() => {
     if (!user) return
     let cancelled = false
     setLoading(true)
-    Promise.all(
-      CATEGORY_DEFINITIONS.map(async (def) => {
-        const [last] = await healthService.listUserMetrics(undefined, 1, def.id)
-        return [def.id, last] as const
+    Promise.all([
+      loadMetricsCatalogHidden(),
+      ...CATEGORY_DEFINITIONS.map(async (def) => {
+        const [last, prev] = await healthService.listUserMetrics(undefined, 2, def.id)
+        return [def.id, last, prev] as const
       }),
-    )
-      .then((entries) => {
-        if (!cancelled) setLatest(Object.fromEntries(entries))
+    ])
+      .then(([hiddenList, ...entries]) => {
+        if (cancelled) return
+        setHidden(hiddenList)
+        const lastMap: Record<string, HealthMetric | undefined> = {}
+        const prevMap: Record<string, HealthMetric | undefined> = {}
+        for (const [id, last, prev] of entries) {
+          lastMap[id] = last
+          prevMap[id] = prev
+        }
+        setLatest(lastMap)
+        setPrevious(prevMap)
       })
       .catch(() => toast.error('Não foi possível carregar as métricas'))
       .finally(() => {
@@ -39,6 +56,22 @@ export default function MetricsCatalogPage() {
       cancelled = true
     }
   }, [user])
+
+  /** % de variação entre os dois últimos registros (quando numéricos). */
+  const variationOf = (id: string): number | null => {
+    const last = latest[id]
+    const prev = previous[id]
+    const a = numericValueOf(last)
+    const b = numericValueOf(prev)
+    if (a === null || b === null || b === 0) return null
+    const pct = Math.round(((a - b) / b) * 100)
+    return pct === 0 ? null : pct
+  }
+
+  const visibleDefs = useMemo(
+    () => CATEGORY_DEFINITIONS.filter((def) => !hidden.includes(def.id)),
+    [hidden],
+  )
 
   return (
     <div className="min-h-dvh bg-background flex flex-col">
@@ -60,12 +93,35 @@ export default function MetricsCatalogPage() {
           </Button>
         </div>
 
+        {/* Ações: Customizar e Charts (estilo painel Metrics do Guava) */}
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setCustomizeOpen(true)}
+            className="rounded-full"
+          >
+            <Settings2 className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+            Customizar
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => navigate('/metricas/charts')}
+            className="rounded-full"
+          >
+            <LineChart className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+            Charts
+          </Button>
+        </div>
+
         <Card className="border-border/60 rounded-2xl overflow-hidden">
           <CardContent className="p-0">
             <ul className="divide-y divide-border/60">
-              {CATEGORY_DEFINITIONS.map((def) => {
+              {visibleDefs.map((def) => {
                 const last = latest[def.id]
                 const Icon = def.icon
+                const variation = variationOf(def.id)
                 return (
                   <li key={def.id}>
                     <Link
@@ -82,13 +138,25 @@ export default function MetricsCatalogPage() {
                           {def.name}
                         </span>
                         <span className="block text-xs text-muted-foreground">
-                          {loading
-                            ? 'Carregando...'
-                            : last
-                              ? formatRecordWhen(last.date_time)
-                              : 'sem registros'}
+                          {loading ? (
+                            <Skeleton className="h-3 w-16 rounded" />
+                          ) : last ? (
+                            formatRecordWhen(last.date_time)
+                          ) : (
+                            'sem registros'
+                          )}
                         </span>
                       </span>
+                      {variation !== null && (
+                        <span
+                          className={`text-xs font-semibold shrink-0 ${
+                            variation > 0 ? 'text-emerald-600' : 'text-rose-500'
+                          }`}
+                          aria-label={`Variação de ${Math.abs(variation)}%`}
+                        >
+                          {variation > 0 ? '↑' : '↓'} {Math.abs(variation)}%
+                        </span>
+                      )}
                       <span className="text-sm font-semibold text-foreground text-right shrink-0">
                         {loading ? '' : formatMetricValue(last, def)}
                       </span>
@@ -103,7 +171,20 @@ export default function MetricsCatalogPage() {
             </ul>
           </CardContent>
         </Card>
+
+        {visibleDefs.length === 0 && !loading && (
+          <p className="text-sm text-muted-foreground text-center py-6">
+            Todas as métricas estão ocultas. Use “Customizar” para mostrar alguma.
+          </p>
+        )}
       </main>
+
+      <MetricsCustomizeDialog
+        open={customizeOpen}
+        onOpenChange={setCustomizeOpen}
+        hidden={hidden}
+        onChange={setHidden}
+      />
     </div>
   )
 }
