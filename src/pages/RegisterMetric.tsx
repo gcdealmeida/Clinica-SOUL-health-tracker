@@ -1063,9 +1063,13 @@ export default function RegisterMetricPage() {
                 <Sparkles className="h-5 w-5" />
               </span>
               <h1 className="font-display text-3xl font-semibold tracking-tight text-foreground">
-                Registrar Sinais & Hábitos
+                Métricas De Saúde
               </h1>
             </div>
+            <p className="text-sm text-muted-foreground mt-1">
+              Sinais, sintomas e hábitos vividos diariamente que são experimentados ou realizados,
+              entram para avaliação e acompanhamento do estilo de vida que cada um de nos levamos.
+            </p>
             <p className="text-sm text-muted-foreground mt-1">
               Registro personalizado com presets rápidos, data, hora e observações clínicas
             </p>
