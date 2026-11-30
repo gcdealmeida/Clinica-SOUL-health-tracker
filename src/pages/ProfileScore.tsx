@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, HeartPulse, Sparkles } from 'lucide-react'
+import { ArrowLeft, HeartPulse, Sparkles, SmilePlus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Navbar } from '@/components/Navbar'
 import { PreventiveScoreCard } from '@/components/profile/PreventiveScoreCard'
@@ -194,6 +194,16 @@ export const ProfileScorePage: React.FC<ProfileScorePageProps> = ({ kind }) => {
               </h1>
             </div>
           </div>
+          {kind === 'emocional' && (
+            <Button
+              onClick={() => navigate('/diario-emocional')}
+              aria-label="Fazer Check-In de Hoje no Diário Emocional"
+              className="gap-2 h-9 px-4 rounded-xl text-xs sm:text-sm font-semibold text-soul-brown-deep bg-gradient-to-r from-soul-gold-deep via-soul-gold to-soul-copper shadow-md shadow-soul-gold/25 transition-all duration-200 hover:shadow-lg hover:shadow-soul-gold/40 hover:brightness-[1.05] hover:-translate-y-0.5 active:translate-y-0 focus-visible:ring-2 focus-visible:ring-soul-gold-deep focus-visible:outline-none motion-reduce:transition-none motion-reduce:hover:translate-y-0 shrink-0"
+            >
+              <SmilePlus className="w-4 h-4" />
+              Fazer Check-In de Hoje
+            </Button>
+          )}
         </div>
 
         {loading ? (
