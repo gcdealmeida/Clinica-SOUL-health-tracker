@@ -193,13 +193,14 @@ export default function HomePage() {
         </div>
 
         {/* Faixa horizontal do dia (estilo Guava) — topo do painel */}
-        <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold text-foreground">
+        <section className="space-y-2 min-w-0">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between min-w-0">
+            <h2 className="font-display text-base font-semibold text-foreground min-w-0 break-words">
               Hoje — linha do tempo
             </h2>
-            {/* Atalhos rápidos — no máximo 5; demais categorias ficam na tela Registrar */}
-            <div className="flex items-center gap-1.5">
+            {/* Atalhos rápidos — no máximo 5; demais categorias ficam na tela Registrar.
+                No celular quebram em linhas dentro do painel (sem estourar a largura). */}
+            <div className="flex flex-wrap items-center gap-1.5 min-w-0 max-w-full">
               <QuickBtn
                 icon={Droplets}
                 label="Água"
@@ -220,8 +221,8 @@ export default function HomePage() {
             </div>
           </div>
 
-          <Card className="border-border/60">
-            <CardContent className="p-4">
+          <Card className="border-border/60 min-w-0">
+            <CardContent className="p-4 min-w-0">
               {loading ? (
                 <p className="text-xs text-muted-foreground">Carregando registros...</p>
               ) : dayStrip.segments.length === 0 ? (
@@ -707,7 +708,7 @@ function DayStrip({ strip }: { strip: DayStripData }) {
         </div>
 
         {/* legenda dos períodos-chave */}
-        <div className="flex items-center gap-3 text-[10px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
           <span className="flex items-center gap-1">
             <span className="h-2 w-2 rounded-full bg-indigo-200 dark:bg-indigo-900" /> Sono (até
             acordar{strip.wakeAt ? `, ${strip.wakeAt}` : ''})
@@ -716,7 +717,7 @@ function DayStrip({ strip }: { strip: DayStripData }) {
             <span className="h-2 w-2 rounded-full bg-indigo-300 dark:bg-indigo-800" /> Ir dormir
             {strip.sleepAt ? `, ${strip.sleepAt}` : ''}
           </span>
-          <span className="ml-auto">Passe o mouse nos ícones para ver o horário</span>
+          <span className="sm:ml-auto">Passe o mouse nos ícones para ver o horário</span>
         </div>
       </div>
     </TooltipProvider>

@@ -305,7 +305,7 @@ export function HomeScoresSection(props: HomeScoresSectionProps) {
   const loadingState = props.loading || (props.metrics.length === 0 && !extra)
 
   return (
-    <section className="space-y-2.5" aria-label="Seus scores de saúde">
+    <section className="space-y-2.5 min-w-0" aria-label="Seus scores de saúde">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-base font-semibold text-foreground">Scores</h2>
         <Activity
