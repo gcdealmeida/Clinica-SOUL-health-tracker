@@ -45,7 +45,9 @@ function ScoreRing({
   const clamped = Math.min(1, Math.max(0, value))
   const dashOffset = RING_CIRC - clamped * RING_CIRC
   const sizeClass =
-    size === 'lg' ? 'w-28 h-28 sm:w-32 sm:h-32' : 'w-16 h-16 sm:w-[72px] sm:h-[72px]'
+    size === 'lg'
+      ? 'w-[88px] h-[88px] sm:w-[104px] sm:h-[104px]'
+      : 'w-16 h-16 sm:w-[72px] sm:h-[72px]'
   return (
     <div className={cn('relative flex items-center justify-center shrink-0', sizeClass)}>
       <svg className="w-full h-full -rotate-90" viewBox="0 0 64 64" aria-hidden="true">
@@ -235,9 +237,9 @@ export function HomeScoresSection(props: HomeScoresSectionProps) {
           }
         }}
         aria-label={`${c.title}: ${c.value} ${c.sub ?? ''} — abrir`}
-        className="group mx-auto w-full max-w-md cursor-pointer border-soul-gold/50 bg-gradient-to-br from-soul-gold/20 via-card to-soul-copper/15 dark:from-soul-gold/25 dark:to-soul-copper/20 shadow-md hover:shadow-lg hover:border-soul-gold/70 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-soul-gold-deep dark:focus-visible:ring-soul-gold-light focus-visible:outline-none motion-reduce:transition-none"
+        className="group mx-auto w-full max-w-sm cursor-pointer border-soul-gold/50 bg-gradient-to-br from-soul-gold/20 via-card to-soul-copper/15 dark:from-soul-gold/25 dark:to-soul-copper/20 shadow-md hover:shadow-lg hover:border-soul-gold/70 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-soul-gold-deep dark:focus-visible:ring-soul-gold-light focus-visible:outline-none motion-reduce:transition-none"
       >
-        <CardContent className="p-5 sm:p-6 flex flex-col items-center text-center gap-3">
+        <CardContent className="p-4 sm:p-5 flex flex-col items-center text-center gap-2.5">
           <div className="flex items-center gap-2">
             <Icon
               className="h-4 w-4 shrink-0 text-soul-gold-deep dark:text-soul-gold-light"
@@ -246,15 +248,15 @@ export function HomeScoresSection(props: HomeScoresSectionProps) {
             <p className="eyebrow leading-tight">{c.eyebrow}</p>
           </div>
           <ScoreRing value={c.ringValue} color={c.ringColor} size="lg">
-            <span className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground tabular-nums leading-none">
+            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground tabular-nums leading-none">
               {c.value}
             </span>
           </ScoreRing>
-          <div className="space-y-1">
-            <h3 className="font-display text-xl sm:text-2xl font-semibold text-foreground leading-snug">
+          <div className="space-y-0.5">
+            <h3 className="font-display text-lg sm:text-xl font-semibold text-foreground leading-snug">
               {c.title}
             </h3>
-            {c.sub && <p className="text-sm text-muted-foreground leading-snug">{c.sub}</p>}
+            {c.sub && <p className="text-xs text-muted-foreground leading-snug">{c.sub}</p>}
           </div>
         </CardContent>
       </Card>
@@ -314,7 +316,7 @@ export function HomeScoresSection(props: HomeScoresSectionProps) {
 
       {loadingState ? (
         <>
-          <Skeleton className="mx-auto h-[196px] w-full max-w-md rounded-xl" />
+          <Skeleton className="mx-auto h-[168px] w-full max-w-sm rounded-xl" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {[0, 1].map((i) => (
               <Skeleton key={i} className="h-[96px] rounded-xl" />
