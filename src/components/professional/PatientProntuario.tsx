@@ -294,7 +294,7 @@ export function PatientProntuario({ client }: PatientProntuarioProps) {
 
         {/* ABA METAS — clínica cria/edita metas diárias do paciente */}
         <TabsContent value="metas" className="mt-4">
-          <PatientGoalsTab patientId={patient.id} />
+          <PatientGoalsTab patientId={client.id} />
         </TabsContent>
 
         {/* ABA MEDICAÇÕES */}
