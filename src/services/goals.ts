@@ -60,9 +60,19 @@ export interface HealthGoal {
   unit: string
   period: string
   active: boolean
+  /** Lembrete no Painel Hoje do cliente (horário + o que fazer). */
+  reminder_enabled: boolean
+  reminder_time: string
   created: string
   updated: string
   expand?: { created_by?: Pick<User, 'id' | 'name'> }
+}
+
+/** Compara dois horários "HH:mm" (mantém os sem horário por último). */
+export function compareReminderTime(a: string, b: string): number {
+  if (!a) return 1
+  if (!b) return -1
+  return a.localeCompare(b)
 }
 
 export interface GoalProgress {
@@ -91,6 +101,8 @@ function fromRecord(rec: any): HealthGoal {
     unit: rec.unit || '',
     period: rec.period || 'daily',
     active: rec.active !== false,
+    reminder_enabled: rec.reminder_enabled === true,
+    reminder_time: (rec.reminder_time || '').slice(0, 5),
     created: rec.created || '',
     updated: rec.updated || '',
     expand: rec.expand,
@@ -117,6 +129,8 @@ export interface GoalInput {
   unit: string
   period?: string
   active?: boolean
+  reminderEnabled?: boolean
+  reminderTime?: string
 }
 
 export async function createGoal(input: GoalInput): Promise<HealthGoal> {
@@ -129,13 +143,26 @@ export async function createGoal(input: GoalInput): Promise<HealthGoal> {
     unit: input.unit,
     period: input.period || 'daily',
     active: input.active ?? true,
+    reminder_enabled: input.reminderEnabled ?? false,
+    reminder_time: input.reminderTime || '',
   })
   return fromRecord(rec)
 }
 
 export async function updateGoal(
   goalId: string,
-  data: Partial<Pick<HealthGoal, 'category' | 'title' | 'target_value' | 'unit' | 'active'>>,
+  data: Partial<
+    Pick<
+      HealthGoal,
+      | 'category'
+      | 'title'
+      | 'target_value'
+      | 'unit'
+      | 'active'
+      | 'reminder_enabled'
+      | 'reminder_time'
+    >
+  >,
 ): Promise<HealthGoal> {
   const rec = await goalsCollection().update(goalId, data)
   return fromRecord(rec)

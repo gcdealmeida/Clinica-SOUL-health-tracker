@@ -41,7 +41,7 @@ import {
 import { HealthMetric, HealthCategory } from '@/types'
 import { todayStr, daysAgoStr } from '@/lib/localDate'
 import { cn } from '@/lib/utils'
-import { Plus, Target, Pencil, Trash2, Trophy, TrendingUp, Building2 } from 'lucide-react'
+import { Plus, Target, Pencil, Trash2, Trophy, TrendingUp, Building2, Bell } from 'lucide-react'
 
 /** Rótulos e ícones por categoria de meta (cores da marca). */
 const CATEGORY_META: Record<string, { label: string; emoji: string; bar: string }> = {
@@ -63,6 +63,8 @@ interface GoalFormState {
   targetValue: string
   unit: string
   title: string
+  reminderEnabled: boolean
+  reminderTime: string
 }
 
 const emptyForm = (cat: HealthCategory = 'agua', unit = 'ml'): GoalFormState => ({
@@ -71,6 +73,8 @@ const emptyForm = (cat: HealthCategory = 'agua', unit = 'ml'): GoalFormState => 
   targetValue: '',
   unit,
   title: '',
+  reminderEnabled: false,
+  reminderTime: '08:00',
 })
 
 export default function GoalsPage() {
@@ -128,6 +132,8 @@ export default function GoalsPage() {
       targetValue: String(goal.target_value),
       unit: goal.unit,
       title: goal.title,
+      reminderEnabled: goal.reminder_enabled,
+      reminderTime: goal.reminder_time || '08:00',
     })
     setDialogOpen(true)
   }
@@ -164,6 +170,8 @@ export default function GoalsPage() {
         title: form.title,
         targetValue: target,
         unit: form.unit,
+        reminderEnabled: form.reminderEnabled,
+        reminderTime: form.reminderEnabled ? form.reminderTime : '',
       }
       if (editingId) {
         await updateGoal(editingId, {
@@ -171,6 +179,8 @@ export default function GoalsPage() {
           title: payload.title,
           target_value: payload.targetValue,
           unit: payload.unit,
+          reminder_enabled: payload.reminderEnabled,
+          reminder_time: payload.reminderTime,
         })
         toast({ title: 'Meta atualizada!' })
       } else {
@@ -487,6 +497,39 @@ export default function GoalsPage() {
                 placeholder="Ex.: meta combinada com a nutri"
                 maxLength={120}
               />
+            </div>
+
+            {/* Lembrete no Painel Hoje: horário + o que é para ser feito */}
+            <div className="rounded-lg border border-soul-gold/30 bg-soul-gold/5 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label
+                  htmlFor="goal-reminder"
+                  className="text-sm font-medium flex items-center gap-1.5"
+                >
+                  <Bell className="h-4 w-4 text-soul-gold-deep" />
+                  Lembrete no Painel
+                </Label>
+                <Switch
+                  id="goal-reminder"
+                  checked={form.reminderEnabled}
+                  onCheckedChange={(v) => setForm((f) => ({ ...f, reminderEnabled: v }))}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Mostra um aviso no seu Painel Hoje com o horário e o que é para ser feito.
+              </p>
+              {form.reminderEnabled && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="goal-reminder-time">Horário do lembrete</Label>
+                  <Input
+                    id="goal-reminder-time"
+                    type="time"
+                    value={form.reminderTime}
+                    onChange={(e) => setForm((f) => ({ ...f, reminderTime: e.target.value }))}
+                    required
+                  />
+                </div>
+              )}
             </div>
 
             <DialogFooter className="gap-2">

@@ -34,7 +34,15 @@ import {
   ClipboardList,
   Pill,
   ChevronRight,
+  Bell,
 } from 'lucide-react'
+import {
+  listGoals,
+  isClinicGoal,
+  compareReminderTime,
+  GOAL_GROUPS,
+  HealthGoal,
+} from '@/services/goals'
 import {
   buildMetricCards,
   buildDayStrip,
@@ -56,6 +64,8 @@ export default function HomePage() {
   const [meals, setMeals] = useState<Meal[]>([])
   const [medRecords, setMedRecords] = useState<MedicalRecord[]>([])
   const [plannedMeds, setPlannedMeds] = useState<Medication[]>([])
+  // Lembretes do dia: metas ativas com lembrete ativado (horário + o que fazer)
+  const [goalReminders, setGoalReminders] = useState<HealthGoal[]>([])
   const [loading, setLoading] = useState(true)
   const [onceOpen, setOnceOpen] = useState(false)
   const [takeOpen, setTakeOpen] = useState(false)
@@ -76,13 +86,14 @@ export default function HomePage() {
   const loadAll = async () => {
     try {
       setLoading(true)
-      const [metricList, eList, mealList, medList, plannedList, prefs] = await Promise.all([
+      const [metricList, eList, mealList, medList, plannedList, prefs, goals] = await Promise.all([
         healthService.listUserMetrics(undefined, 200),
         emotionalService.listLogs(undefined, 30),
         mealService.listMeals(undefined),
         medicalService.listMedicalRecords(undefined),
         medicationService.list(),
         loadDashboardPreferences(),
+        user ? listGoals(user.id) : Promise.resolve([]),
       ])
       setMetrics(metricList)
       setEmotionalLogs(eList)
@@ -90,6 +101,7 @@ export default function HomePage() {
       setMedRecords(medList)
       setPlannedMeds(plannedList)
       setVisibleCards(prefs.metrics)
+      setGoalReminders(goals)
     } catch (err) {
       console.error('Erro ao carregar dados do painel:', err)
     } finally {
@@ -129,6 +141,28 @@ export default function HomePage() {
   const weekDays = useMemo(() => lastWeekDays(), [])
   const emoSummary = useMemo(() => weekEmotionalSummary(emotionalLogs), [emotionalLogs])
   const todayDiary = emotionalLogs.find((l) => (l.date || '').slice(0, 10) === today)
+
+  // Rótulo amigável por categoria de meta (mesmos rótulos da página Metas)
+  const goalCategoryLabel = useMemo(() => {
+    const map: Record<string, string> = {}
+    for (const g of GOAL_GROUPS) for (const o of g.options) map[o.category] = o.label
+    return map
+  }, [])
+
+  // "O que é para ser feito": rótulo da categoria + título/observação quando houver
+  const goalWhatToDo = (g: HealthGoal): string => {
+    const label = goalCategoryLabel[g.category] || g.category
+    return g.title ? `${label} — ${g.title}` : label
+  }
+
+  // Lembretes ativos de hoje: metas ativas com lembrete ativado, por horário
+  const todayReminders = useMemo(
+    () =>
+      goalReminders
+        .filter((g) => g.active && g.reminder_enabled && g.reminder_time)
+        .sort((a, b) => compareReminderTime(a.reminder_time, b.reminder_time)),
+    [goalReminders],
+  )
 
   // ----- Customização dos cards -----
   const moveCard = (id: string, dir: -1 | 1) => {
@@ -232,6 +266,68 @@ export default function HomePage() {
                 </p>
               ) : (
                 <DayStrip strip={dayStrip} />
+              )}
+            </CardContent>
+          </Card>
+        </section>
+
+        {/* Lembretes do dia (metas com aviso ativado): horário + o que é para ser feito */}
+        <section className="space-y-2 min-w-0">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between min-w-0">
+            <h2 className="font-display text-base font-semibold text-foreground flex items-center gap-1.5 min-w-0 break-words">
+              <Bell className="h-4 w-4 text-soul-gold-deep" aria-hidden="true" />
+              Lembretes de hoje
+            </h2>
+            <Link
+              to="/metas"
+              className="text-xs text-emerald-600 hover:underline flex items-center gap-1 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Ver metas
+              <ChevronRight className="h-3 w-3" aria-hidden="true" />
+            </Link>
+          </div>
+
+          <Card className="border-border/60 min-w-0">
+            <CardContent className="p-4 min-w-0">
+              {todayReminders.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  Nenhum lembrete ativo. Ative um lembrete ao criar ou editar uma meta em{' '}
+                  <Link to="/metas" className="text-emerald-600 hover:underline">
+                    Metas
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <ul className="divide-y divide-border/40">
+                  {todayReminders.map((g) => (
+                    <li key={g.id} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                      <div
+                        className="shrink-0 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/60 dark:border-emerald-800/60 px-2 py-1"
+                        aria-hidden="true"
+                      >
+                        <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-300 tabular-nums">
+                          {g.reminder_time}
+                        </p>
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium truncate">{goalWhatToDo(g)}</p>
+                        <p className="text-[11px] text-muted-foreground truncate">
+                          {[goalCategoryLabel[g.category] || g.category, g.title]
+                            .filter(Boolean)
+                            .join(' • ')}
+                        </p>
+                      </div>
+                      {isClinicGoal(g) && (
+                        <Badge
+                          variant="outline"
+                          className="shrink-0 text-[10px] border-soul-gold/40 text-soul-gold-deep"
+                        >
+                          Clínica
+                        </Badge>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               )}
             </CardContent>
           </Card>

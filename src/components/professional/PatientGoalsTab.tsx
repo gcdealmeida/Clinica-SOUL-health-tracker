@@ -36,7 +36,7 @@ import {
 import { HealthMetric } from '@/types'
 import { todayStr, daysAgoStr } from '@/lib/localDate'
 import { cn } from '@/lib/utils'
-import { Plus, Target, Pencil, Trash2, Building2, User } from 'lucide-react'
+import { Plus, Target, Pencil, Trash2, Building2, User, Bell } from 'lucide-react'
 
 /** Mesmos rótulos/emojis da página /metas do cliente. */
 const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
@@ -56,6 +56,8 @@ interface GoalFormState {
   targetValue: string
   unit: string
   title: string
+  reminderEnabled: boolean
+  reminderTime: string
 }
 
 const emptyForm = (): GoalFormState => ({
@@ -64,6 +66,8 @@ const emptyForm = (): GoalFormState => ({
   targetValue: '',
   unit: 'ml',
   title: '',
+  reminderEnabled: false,
+  reminderTime: '08:00',
 })
 
 interface PatientGoalsTabProps {
@@ -121,6 +125,8 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
       targetValue: String(goal.target_value),
       unit: goal.unit,
       title: goal.title,
+      reminderEnabled: goal.reminder_enabled,
+      reminderTime: goal.reminder_time || '08:00',
     })
     setDialogOpen(true)
   }
@@ -153,6 +159,8 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
           title: form.title,
           target_value: target,
           unit: form.unit,
+          reminder_enabled: form.reminderEnabled,
+          reminder_time: form.reminderEnabled ? form.reminderTime : '',
         })
         toast({ title: 'Meta atualizada!' })
       } else {
@@ -162,6 +170,8 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
           title: form.title,
           targetValue: target,
           unit: form.unit,
+          reminderEnabled: form.reminderEnabled,
+          reminderTime: form.reminderEnabled ? form.reminderTime : '',
         })
         toast({ title: 'Meta criada para o paciente!' })
       }
@@ -421,6 +431,39 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
                 placeholder="Ex.: combinado na consulta"
                 maxLength={120}
               />
+            </div>
+
+            {/* Lembrete: aviso no Painel Hoje do paciente (horário + o que fazer) */}
+            <div className="rounded-lg border border-soul-gold/30 bg-soul-gold/5 p-3 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <Label
+                  htmlFor="pro-goal-reminder"
+                  className="text-sm font-medium flex items-center gap-1.5"
+                >
+                  <Bell className="h-4 w-4 text-soul-gold-deep" />
+                  Lembrete no Painel do Paciente
+                </Label>
+                <Switch
+                  id="pro-goal-reminder"
+                  checked={form.reminderEnabled}
+                  onCheckedChange={(v) => setForm((f) => ({ ...f, reminderEnabled: v }))}
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                Mostra um aviso no Painel Hoje do cliente com o horário e o que é para ser feito.
+              </p>
+              {form.reminderEnabled && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="pro-goal-reminder-time">Horário do lembrete</Label>
+                  <Input
+                    id="pro-goal-reminder-time"
+                    type="time"
+                    value={form.reminderTime}
+                    onChange={(e) => setForm((f) => ({ ...f, reminderTime: e.target.value }))}
+                    required
+                  />
+                </div>
+              )}
             </div>
 
             <DialogFooter className="gap-2">
