@@ -40,6 +40,8 @@ import {
   listGoals,
   isClinicGoal,
   compareReminderTime,
+  reminderRecurrenceLabel,
+  reminderRunsOn,
   GOAL_GROUPS,
   HealthGoal,
 } from '@/services/goals'
@@ -155,11 +157,18 @@ export default function HomePage() {
     return g.title ? `${label} — ${g.title}` : label
   }
 
-  // Lembretes ativos de hoje: metas ativas com lembrete ativado, por horário
+  // Lembretes ativos de hoje: metas ativas com lembrete ativado E programadas
+  // para o dia da semana de hoje (recorrência "semanal"), por horário.
   const todayReminders = useMemo(
     () =>
       goalReminders
-        .filter((g) => g.active && g.reminder_enabled && g.reminder_time)
+        .filter(
+          (g) =>
+            g.active &&
+            g.reminder_enabled &&
+            g.reminder_time &&
+            reminderRunsOn(g, new Date().getDay()),
+        )
         .sort((a, b) => compareReminderTime(a.reminder_time, b.reminder_time)),
     [goalReminders],
   )
@@ -315,6 +324,9 @@ export default function HomePage() {
                           {[goalCategoryLabel[g.category] || g.category, g.title]
                             .filter(Boolean)
                             .join(' • ')}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {reminderRecurrenceLabel(g)}
                         </p>
                       </div>
                       {isClinicGoal(g) && (

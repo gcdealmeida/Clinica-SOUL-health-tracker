@@ -63,9 +63,79 @@ export interface HealthGoal {
   /** Lembrete no Painel Hoje do cliente (horário + o que fazer). */
   reminder_enabled: boolean
   reminder_time: string
+  /** Recorrência do lembrete: "diario" (padrão) ou "semanal" (dias específicos). */
+  reminder_recurrence: 'diario' | 'semanal'
+  /** Dias da semana programados (["1","3","5"], domingo=0 até sábado=6) quando semanal. */
+  reminder_days: string[]
   created: string
   updated: string
   expand?: { created_by?: Pick<User, 'id' | 'name'> }
+}
+
+/** Recorrência do lembrete — null/undefined legado = "diario" (todos os dias). */
+export type GoalReminderRecurrence = 'diario' | 'semanal'
+
+/** Rótulos abreviados por dia da semana (getDay(): domingo=0 até sábado=6). */
+export const WEEKDAY_LABELS: readonly string[] = [
+  'Dom',
+  'Seg',
+  'Ter',
+  'Qua',
+  'Qui',
+  'Sex',
+  'Sáb',
+] as const
+
+/** Converte o texto JSON do banco em lista de dias válidos (0–6, únicos, ordenados). */
+export function parseReminderDays(raw: unknown): string[] {
+  let arr: unknown = raw
+  if (typeof raw === 'string') {
+    const s = raw.trim()
+    if (!s) return []
+    try {
+      arr = JSON.parse(s)
+    } catch {
+      return []
+    }
+  }
+  if (!Array.isArray(arr)) return []
+  const days = arr.map((d) => String(d).trim()).filter((d) => /^[0-6]$/.test(d))
+  return Array.from(new Set(days)).sort()
+}
+
+/** Normaliza a recorrência vinda do banco (legado sem campo = "diario"). */
+export function normalizeRecurrence(raw: unknown): GoalReminderRecurrence {
+  return raw === 'semanal' ? 'semanal' : 'diario'
+}
+
+/** Rótulo amigável da recorrência do lembrete para exibir no painel. */
+export function reminderRecurrenceLabel(goal: {
+  reminder_recurrence?: GoalReminderRecurrence
+  reminder_days?: string[] | string
+}): string {
+  if (normalizeRecurrence(goal.reminder_recurrence) === 'semanal') {
+    const days = parseReminderDays(goal.reminder_days)
+    if (days.length > 0) {
+      return days.map((d) => WEEKDAY_LABELS[Number(d)]).join(', ')
+    }
+    // Semanal sem dias gravados: cai para "Todos os dias" (não some do painel).
+  }
+  return 'Todos os dias'
+}
+
+/** O lembrete da meta está programado para o dia da semana informado (hoje, por padrão)? */
+export function reminderRunsOn(
+  goal: {
+    reminder_recurrence?: GoalReminderRecurrence
+    reminder_days?: string[] | string
+  },
+  weekday = new Date().getDay(),
+): boolean {
+  if (normalizeRecurrence(goal.reminder_recurrence) !== 'semanal') return true
+  const days = parseReminderDays(goal.reminder_days)
+  // Semanal sem nenhum dia salvo (dado antigo/parcial): exibe todos os dias.
+  if (days.length === 0) return true
+  return days.includes(String(weekday))
 }
 
 /** Compara dois horários "HH:mm" (mantém os sem horário por último). */
@@ -103,6 +173,8 @@ function fromRecord(rec: any): HealthGoal {
     active: rec.active !== false,
     reminder_enabled: rec.reminder_enabled === true,
     reminder_time: (rec.reminder_time || '').slice(0, 5),
+    reminder_recurrence: normalizeRecurrence(rec.reminder_recurrence),
+    reminder_days: parseReminderDays(rec.reminder_days),
     created: rec.created || '',
     updated: rec.updated || '',
     expand: rec.expand,
@@ -131,6 +203,8 @@ export interface GoalInput {
   active?: boolean
   reminderEnabled?: boolean
   reminderTime?: string
+  reminderRecurrence?: GoalReminderRecurrence
+  reminderDays?: string[]
 }
 
 export async function createGoal(input: GoalInput): Promise<HealthGoal> {
@@ -145,6 +219,8 @@ export async function createGoal(input: GoalInput): Promise<HealthGoal> {
     active: input.active ?? true,
     reminder_enabled: input.reminderEnabled ?? false,
     reminder_time: input.reminderTime || '',
+    reminder_recurrence: input.reminderRecurrence || 'diario',
+    reminder_days: JSON.stringify(input.reminderDays ?? []),
   })
   return fromRecord(rec)
 }
@@ -161,7 +237,11 @@ export async function updateGoal(
       | 'active'
       | 'reminder_enabled'
       | 'reminder_time'
-    >
+      | 'reminder_recurrence'
+    > & {
+      /** Dias programados — JSON.stringify([...]) como no create (campo text). */
+      reminder_days: string
+    }
   >,
 ): Promise<HealthGoal> {
   const rec = await goalsCollection().update(goalId, data)

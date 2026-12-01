@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { GoalReminderBlock, ReminderRecurrenceValue } from '@/components/goals/GoalReminderBlock'
 import {
   Select,
   SelectContent,
@@ -50,14 +51,12 @@ const CATEGORY_META: Record<string, { label: string; emoji: string }> = {
   sauna: { label: 'Sauna', emoji: '♨️' },
 }
 
-interface GoalFormState {
+interface GoalFormState extends ReminderRecurrenceValue {
   groupId: string
   category: string
   targetValue: string
   unit: string
   title: string
-  reminderEnabled: boolean
-  reminderTime: string
 }
 
 const emptyForm = (): GoalFormState => ({
@@ -68,6 +67,8 @@ const emptyForm = (): GoalFormState => ({
   title: '',
   reminderEnabled: false,
   reminderTime: '08:00',
+  reminderRecurrence: 'diario',
+  reminderDays: [],
 })
 
 interface PatientGoalsTabProps {
@@ -86,6 +87,7 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
   const [form, setForm] = useState<GoalFormState>(emptyForm())
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [daysError, setDaysError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -127,6 +129,13 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
       title: goal.title,
       reminderEnabled: goal.reminder_enabled,
       reminderTime: goal.reminder_time || '08:00',
+      reminderRecurrence: goal.reminder_recurrence,
+      // Semanal sem dias gravados (dado antigo): pré-seleciona o dia de hoje
+      // para não salvar vazio por engano.
+      reminderDays:
+        goal.reminder_recurrence === 'semanal' && goal.reminder_days.length === 0
+          ? [String(new Date().getDay())]
+          : goal.reminder_days,
     })
     setDialogOpen(true)
   }
@@ -151,6 +160,16 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
     e.preventDefault()
     const target = Number(form.targetValue.replace(',', '.'))
     if (!Number.isFinite(target) || target <= 0) return
+    // "Dias específicos": pelo menos um dia obrigatório ao salvar.
+    if (
+      form.reminderEnabled &&
+      form.reminderRecurrence === 'semanal' &&
+      form.reminderDays.length === 0
+    ) {
+      setDaysError('Escolha pelo menos um dia da semana.')
+      return
+    }
+    setDaysError(null)
     try {
       setSaving(true)
       if (editingId) {
@@ -161,6 +180,8 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
           unit: form.unit,
           reminder_enabled: form.reminderEnabled,
           reminder_time: form.reminderEnabled ? form.reminderTime : '',
+          reminder_recurrence: form.reminderRecurrence,
+          reminder_days: JSON.stringify(form.reminderDays),
         })
         toast({ title: 'Meta atualizada!' })
       } else {
@@ -172,6 +193,8 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
           unit: form.unit,
           reminderEnabled: form.reminderEnabled,
           reminderTime: form.reminderEnabled ? form.reminderTime : '',
+          reminderRecurrence: form.reminderRecurrence,
+          reminderDays: form.reminderDays,
         })
         toast({ title: 'Meta criada para o paciente!' })
       }
@@ -433,38 +456,14 @@ export default function PatientGoalsTab({ patientId }: PatientGoalsTabProps) {
               />
             </div>
 
-            {/* Lembrete: aviso no Painel Hoje do paciente (horário + o que fazer) */}
-            <div className="rounded-lg border border-soul-gold/30 bg-soul-gold/5 p-3 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <Label
-                  htmlFor="pro-goal-reminder"
-                  className="text-sm font-medium flex items-center gap-1.5"
-                >
-                  <Bell className="h-4 w-4 text-soul-gold-deep" />
-                  Lembrete no Painel do Paciente
-                </Label>
-                <Switch
-                  id="pro-goal-reminder"
-                  checked={form.reminderEnabled}
-                  onCheckedChange={(v) => setForm((f) => ({ ...f, reminderEnabled: v }))}
-                />
-              </div>
-              <p className="text-[11px] text-muted-foreground">
-                Mostra um aviso no Painel Hoje do cliente com o horário e o que é para ser feito.
-              </p>
-              {form.reminderEnabled && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="pro-goal-reminder-time">Horário do lembrete</Label>
-                  <Input
-                    id="pro-goal-reminder-time"
-                    type="time"
-                    value={form.reminderTime}
-                    onChange={(e) => setForm((f) => ({ ...f, reminderTime: e.target.value }))}
-                    required
-                  />
-                </div>
-              )}
-            </div>
+            {/* Lembrete: aviso no Painel Hoje do paciente (horário + recorrência) */}
+            <GoalReminderBlock
+              idPrefix="pro-goal"
+              value={form}
+              onChange={(v) => setForm((f) => ({ ...f, ...v }))}
+              helpText="Mostra um aviso no Painel Hoje do cliente com o horário e o que é para ser feito."
+              daysError={daysError ?? undefined}
+            />
 
             <DialogFooter className="gap-2">
               <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
