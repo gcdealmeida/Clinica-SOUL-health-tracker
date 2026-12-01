@@ -24,6 +24,7 @@ import {
   PatientBiomarkerRow,
 } from './PatientExtendedTabs'
 import { PatientMedidasDataCards } from './PatientMedidasDataCards'
+import PatientGoalsTab from './PatientGoalsTab'
 
 interface PatientProntuarioProps {
   client: User
@@ -286,7 +287,15 @@ export function PatientProntuario({ client }: PatientProntuarioProps) {
           <TabsTrigger value="score" className="text-xs shrink-0">
             Score Geral
           </TabsTrigger>
+          <TabsTrigger value="metas" className="text-xs shrink-0">
+            Metas
+          </TabsTrigger>
         </TabsList>
+
+        {/* ABA METAS — clínica cria/edita metas diárias do paciente */}
+        <TabsContent value="metas" className="mt-4">
+          <PatientGoalsTab patientId={patient.id} />
+        </TabsContent>
 
         {/* ABA MEDICAÇÕES */}
         <TabsContent value="medicacoes" className="mt-4">

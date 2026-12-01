@@ -13,6 +13,7 @@ import RegisterMetricPage from '@/pages/RegisterMetric'
 import ExamsAndDietsPage from '@/pages/ExamsAndDiets'
 import MealsPage from '@/pages/Meals'
 import MedicationsPage from '@/pages/Medications'
+import GoalsPage from '@/pages/Goals'
 import EmotionalDiaryPage from '@/pages/EmotionalDiary'
 import AiAnalysesPage from '@/pages/AiAnalyses'
 import MetricDetailPage from '@/pages/MetricDetail'
@@ -56,6 +57,7 @@ export default function App() {
               />
               <Route path="/biomarcadores" element={<BiomarkersPanelPage />} />
               <Route path="/insights" element={<InsightsPage />} />
+              <Route path="/metas" element={<GoalsPage />} />
               <Route path="/records" element={<RecordsPage />} />
               <Route path="/sources" element={<SourcesPage />} />
               <Route path="/registrar" element={<RegisterMetricPage />} />

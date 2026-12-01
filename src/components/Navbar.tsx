@@ -5,6 +5,7 @@ import {
   UserCheck,
   Lightbulb,
   FlaskConical,
+  Target,
   FolderOpen,
   Database,
   Users,
@@ -31,6 +32,7 @@ export function Navbar({ currentTab }: NavbarProps) {
     { to: '/profile', label: 'Profile', icon: UserCheck },
     { to: '/insights', label: 'Insights', icon: Lightbulb },
     { to: '/biomarcadores', label: 'Biomarcadores', icon: FlaskConical },
+    { to: '/metas', label: 'Metas', icon: Target },
     { to: '/records', label: 'Records', icon: FolderOpen },
     { to: '/sources', label: 'Sources', icon: Database },
   ]
