@@ -26,6 +26,7 @@ import BiomarkersPanelPage from '@/pages/BiomarkersPanel'
 import InsightsPage from '@/pages/Insights'
 import RecordsPage from '@/pages/Records'
 import SourcesPage from '@/pages/Sources'
+import IntegrationsPage from '@/pages/Integrations'
 import ProfessionalDashboardPage from '@/pages/ProfessionalDashboard'
 import ProfessionalFeedPage from '@/pages/ProfessionalFeed'
 import ProfessionalPatientPage from '@/pages/ProfessionalPatient'
@@ -60,6 +61,8 @@ export default function App() {
               <Route path="/metas" element={<GoalsPage />} />
               <Route path="/records" element={<RecordsPage />} />
               <Route path="/sources" element={<SourcesPage />} />
+              {/* Configurações → Integrações (só cliente) */}
+              <Route path="/configuracoes/integracoes" element={<IntegrationsPage />} />
               <Route path="/registrar" element={<RegisterMetricPage />} />
               <Route path="/exames-dietas" element={<ExamsAndDietsPage />} />
               <Route path="/medicamentos" element={<MedicationsPage />} />

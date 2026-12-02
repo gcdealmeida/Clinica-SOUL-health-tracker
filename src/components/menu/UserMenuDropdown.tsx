@@ -4,7 +4,7 @@ import { useAuth } from '@/context/AuthContext'
 import { SettingsModal } from './SettingsModal'
 import { DataSourcesModal } from './DataSourcesModal'
 import { RemindersModal } from './RemindersModal'
-import { ChevronDown, Settings, UploadCloud, Bell, LogOut, ChevronUp } from 'lucide-react'
+import { ChevronDown, Settings, UploadCloud, Bell, LogOut, ChevronUp, PlugZap } from 'lucide-react'
 
 interface UserMenuDropdownProps {
   /**
@@ -139,6 +139,21 @@ export function UserMenuDropdown({ className = '', align = 'right' }: UserMenuDr
               <Settings className="h-4 w-4 text-muted-foreground shrink-0" />
               <span>Configurações (Settings)</span>
             </button>
+
+            {/* 4. Integrações (rota Configurações → Integrações, só cliente) */}
+            {user?.role !== 'profissional' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsOpen(false)
+                  navigate('/configuracoes/integracoes')
+                }}
+                className="w-full flex items-center gap-3 px-4 py-2.5 text-xs font-medium text-foreground hover:bg-muted/60 transition-colors text-left cursor-pointer"
+              >
+                <PlugZap className="h-4 w-4 text-muted-foreground shrink-0" />
+                <span>Integrações (Apple Saúde)</span>
+              </button>
+            )}
           </div>
 
           {/* Separador e Logout */}
