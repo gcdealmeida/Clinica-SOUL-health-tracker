@@ -26,6 +26,11 @@ import {
 import { useAuth } from '@/context/AuthContext'
 import { useToast } from '@/hooks/use-toast'
 import { GoalReminderBlock, ReminderRecurrenceValue } from '@/components/goals/GoalReminderBlock'
+import { GoalWeekTrail } from '@/components/goals/GoalWeekTrail'
+import { GoalWeekSummaryCard } from '@/components/goals/GoalWeekSummaryCard'
+import { GoalChartDialog } from '@/components/goals/GoalChartDialog'
+import { categoryMetaOf } from '@/components/goals/categoryMeta'
+import { buildGoalWeek, buildOverallWeek } from '@/lib/goalWeekStats'
 import {
   GOAL_GROUPS,
   listGoals,
@@ -43,20 +48,6 @@ import { HealthMetric, HealthCategory } from '@/types'
 import { todayStr, daysAgoStr } from '@/lib/localDate'
 import { cn } from '@/lib/utils'
 import { Plus, Target, Pencil, Trash2, Trophy, TrendingUp, Building2, Bell } from 'lucide-react'
-
-/** Rótulos e ícones por categoria de meta (cores da marca). */
-const CATEGORY_META: Record<string, { label: string; emoji: string; bar: string }> = {
-  agua: { label: 'Água', emoji: '💧', bar: 'bg-sky-500' },
-  cafe: { label: 'Café', emoji: '☕', bar: 'bg-amber-700' },
-  alcool: { label: 'Álcool', emoji: '🍷', bar: 'bg-rose-500' },
-  atividade: { label: 'Atividade Física', emoji: '🏃', bar: 'bg-orange-500' },
-  meditacao: { label: 'Meditação', emoji: '🧘', bar: 'bg-violet-500' },
-  passos: { label: 'Passos', emoji: '👟', bar: 'bg-emerald-500' },
-  sono: { label: 'Sono', emoji: '😴', bar: 'bg-indigo-500' },
-  sauna: { label: 'Sauna', emoji: '♨️', bar: 'bg-red-500' },
-}
-
-const WEEKDAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 
 interface GoalFormState extends ReminderRecurrenceValue {
   groupId: string
@@ -116,8 +107,9 @@ export default function GoalsPage() {
   }, [load])
 
   const progress = useMemo(() => buildGoalProgress(goals, metrics, todayStr()), [goals, metrics])
-
   const achievedCount = progress.filter((p) => p.achieved).length
+  // Resumo semanal geral (seg→dom): média dos dias com registro.
+  const weekStats = useMemo(() => buildOverallWeek(goals, metrics), [goals, metrics])
 
   const openCreate = () => {
     setEditingId(null)
@@ -319,13 +311,17 @@ export default function GoalsPage() {
               </CardContent>
             </Card>
 
+            {/* Resumo semanal geral (acima da lista) */}
+            <GoalWeekSummaryCard stats={weekStats} />
+
             {/* Lista de metas com progresso de hoje */}
             <div className="grid gap-4 sm:grid-cols-2">
               {progress.map(({ goal, current, target, percent, achieved }) => {
-                const meta = CATEGORY_META[goal.category] ?? {
-                  label: goal.category,
-                  emoji: '🎯',
-                  bar: 'bg-soul-gold',
+                const cm = categoryMetaOf(goal.category)
+                const meta = {
+                  label: cm.label || goal.category,
+                  emoji: cm.emoji,
+                  bar: cm.bar,
                 }
                 return (
                   <Card
@@ -411,6 +407,9 @@ export default function GoalsPage() {
                           <span>{percent}%</span>
                         </div>
                       </div>
+
+                      {/* Trilha dos 7 dias (seg→dom) da semana corrente */}
+                      <GoalWeekTrail stats={buildGoalWeek(goal, metrics)} unit={goal.unit} />
 
                       {/* Rodapé: gráfico 7 dias + ativar/desativar */}
                       <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/40">
@@ -569,96 +568,5 @@ export default function GoalsPage() {
       {/* Dialog gráfico 7 dias */}
       <GoalChartDialog goal={chartGoal} metrics={metrics} onClose={() => setChartGoal(null)} />
     </div>
-  )
-}
-
-/** Gráfico didático de barras (últimos 7 dias) + linha da meta. */
-function GoalChartDialog({
-  goal,
-  metrics,
-  onClose,
-}: {
-  goal: HealthGoal | null
-  metrics: HealthMetric[]
-  onClose: () => void
-}) {
-  if (!goal) return null
-  const series = buildGoalSeries(goal, metrics, 7)
-  const target = Number(goal.target_value || 0)
-  const maxVal = Math.max(target, ...series.map((p) => p.current), 1)
-  const meta = CATEGORY_META[goal.category] ?? {
-    label: goal.category,
-    emoji: '🎯',
-    bar: 'bg-soul-gold',
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle className="font-display text-lg">
-            {meta.emoji} {meta.label} · últimos 7 dias
-          </DialogTitle>
-          <DialogDescription>
-            Barras = realizado no dia · linha tracejada = meta ({formatGoalValue(target, goal.unit)}
-            )
-          </DialogDescription>
-        </DialogHeader>
-        <div className="pt-2">
-          <div className="relative h-44">
-            {/* Linha da meta */}
-            <div
-              className="absolute left-0 right-0 border-t-2 border-dashed border-soul-gold-deep/70 z-10"
-              style={{ bottom: `${(target / maxVal) * 100}%` }}
-            >
-              <span className="absolute -top-4 right-0 text-[10px] font-semibold text-soul-gold-deep dark:text-soul-gold-light">
-                meta
-              </span>
-            </div>
-            {/* Barras */}
-            <div className="absolute inset-0 flex items-end justify-between gap-2">
-              {series.map((p) => {
-                const reached = p.current >= target && target > 0
-                return (
-                  <div key={p.date} className="flex-1 flex flex-col items-center gap-1 min-w-0">
-                    <div className="w-full h-full flex items-end justify-center">
-                      <div
-                        className={cn(
-                          'w-full max-w-[36px] rounded-t-md transition-all',
-                          reached ? 'bg-emerald-500' : 'bg-soul-copper/70',
-                        )}
-                        style={{
-                          height: `${Math.max((p.current / maxVal) * 100, p.current > 0 ? 3 : 1)}%`,
-                        }}
-                        title={`${p.date}: ${formatGoalValue(p.current, goal.unit)}`}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-          {/* Eixo dos dias */}
-          <div className="flex justify-between gap-2 mt-1">
-            {series.map((p) => {
-              const d = new Date(`${p.date}T12:00:00`)
-              return (
-                <span key={p.date} className="flex-1 text-center text-[10px] text-muted-foreground">
-                  {WEEKDAY_SHORT[d.getDay()]}
-                  <br />
-                  <span className="font-medium text-foreground/80">
-                    {p.current > 0
-                      ? Number.isInteger(p.current)
-                        ? p.current
-                        : p.current.toFixed(1)
-                      : '—'}
-                  </span>
-                </span>
-              )
-            })}
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
   )
 }
