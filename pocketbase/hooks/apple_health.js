@@ -154,7 +154,9 @@ routerAdd(
         recordId = existing.id
         mode = 'updated'
       } else {
-        const rec = new Record('health_metrics')
+        // JSVM: o construtor Record exige o OBJETO Collection (não o nome em
+        // string — com string o save panica e vira HTTP 500 genérico).
+        const rec = new Record($app.findCollectionByNameOrId('health_metrics'))
         rec.set('user', auth.id)
         rec.set('category', 'passos')
         rec.set(
@@ -193,7 +195,8 @@ routerAdd(
         prefs.set('apple_health_last_sync', lastSync)
         $app.save(prefs)
       } else {
-        const rec = new Record('user_preferences')
+        // JSVM: idem — objeto Collection, nunca o nome em string.
+        const rec = new Record($app.findCollectionByNameOrId('user_preferences'))
         rec.set('user', auth.id)
         rec.set('apple_health_last_sync', lastSync)
         $app.save(rec)
