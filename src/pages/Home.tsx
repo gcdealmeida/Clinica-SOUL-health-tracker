@@ -280,7 +280,16 @@ export default function HomePage() {
           </Card>
         </section>
 
-        {/* Lembretes do dia (metas com aviso ativado): horário + o que é para ser feito */}
+        {/* Scores (Preventivo, Emocional, Geral) — logo abaixo da linha do tempo */}
+        <HomeScoresSection
+          metrics={metrics}
+          emotionalLogs={emotionalLogs}
+          meals={meals}
+          medications={plannedMeds}
+          loading={loading}
+        />
+
+        {/* Lembretes de hoje (metas com aviso ativado): horário + o que é para ser feito */}
         <section className="space-y-2 min-w-0">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between min-w-0">
             <h2 className="font-display text-base font-semibold text-foreground flex items-center gap-1.5 min-w-0 break-words">
@@ -344,15 +353,6 @@ export default function HomePage() {
             </CardContent>
           </Card>
         </section>
-
-        {/* Scores (Preventivo, Emocional, Geral) — somente os três, abaixo da timeline */}
-        <HomeScoresSection
-          metrics={metrics}
-          emotionalLogs={emotionalLogs}
-          meals={meals}
-          medications={plannedMeds}
-          loading={loading}
-        />
 
         {/* Cards de métricas (estilo Guava) */}
         <section className="space-y-2">

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/context/AuthContext'
 import { profileService } from '@/services/profile'
@@ -225,7 +224,7 @@ export function HomeScoresSection(props: HomeScoresSectionProps) {
   const renderFeatured = (c: ScoreCardSpec) => {
     const Icon = c.icon
     return (
-      <Card
+      <div
         key={c.key}
         role="link"
         tabIndex={0}
@@ -237,36 +236,32 @@ export function HomeScoresSection(props: HomeScoresSectionProps) {
           }
         }}
         aria-label={`${c.title}: ${c.value} ${c.sub ?? ''} — abrir`}
-        className="group mx-auto w-full max-w-sm cursor-pointer border-soul-gold/50 bg-gradient-to-br from-soul-gold/20 via-card to-soul-copper/15 dark:from-soul-gold/25 dark:to-soul-copper/20 shadow-md hover:shadow-lg hover:border-soul-gold/70 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-soul-gold-deep dark:focus-visible:ring-soul-gold-light focus-visible:outline-none motion-reduce:transition-none"
+        className="group flex flex-col items-center gap-3 cursor-pointer rounded-xl border border-soul-gold/40 bg-gradient-to-b from-soul-gold/25 via-soul-gold/10 to-soul-copper/15 dark:from-soul-gold/25 dark:via-soul-gold/10 dark:to-soul-copper/20 p-4 sm:p-5 shadow-md hover:shadow-lg hover:border-soul-gold/60 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-soul-gold-deep dark:focus-visible:ring-soul-gold-light focus-visible:outline-none motion-reduce:transition-none"
       >
-        <CardContent className="p-4 sm:p-5 flex items-center justify-center gap-4">
-          <ScoreRing value={c.ringValue} color={c.ringColor} size="lg">
-            <span className="text-xl sm:text-2xl font-bold tracking-tight text-foreground tabular-nums leading-none">
-              {c.value}
-            </span>
-          </ScoreRing>
-          <div className="min-w-0 space-y-0.5 text-left">
-            <div className="flex items-center gap-1.5">
-              <Icon
-                className="h-3.5 w-3.5 shrink-0 text-soul-gold-deep dark:text-soul-gold-light"
-                aria-hidden="true"
-              />
-              <p className="eyebrow leading-tight">{c.eyebrow}</p>
-            </div>
-            <h3 className="font-display text-lg sm:text-xl font-semibold text-foreground leading-snug">
-              {c.title}
-            </h3>
-            {c.sub && <p className="text-xs text-muted-foreground leading-snug">{c.sub}</p>}
-          </div>
-        </CardContent>
-      </Card>
+        <ScoreRing value={c.ringValue} color={c.ringColor} size="lg">
+          <span className="text-xl sm:text-2xl font-bold tracking-tight text-foreground tabular-nums leading-none">
+            {c.value}
+          </span>
+        </ScoreRing>
+        <div className="min-w-0 space-y-0.5 text-center w-full">
+          <p className="eyebrow leading-tight">{c.eyebrow}</p>
+          <h3 className="font-display text-lg sm:text-xl font-semibold text-foreground leading-snug w-full break-words">
+            {c.title}
+          </h3>
+          {c.sub && <p className="text-xs text-muted-foreground leading-snug">{c.sub}</p>}
+        </div>
+        <Icon
+          className="h-3.5 w-3.5 text-soul-gold-deep dark:text-soul-gold-light transition-transform group-hover:scale-110 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
+      </div>
     )
   }
 
   const renderCompact = (c: ScoreCardSpec) => {
     const Icon = c.icon
     return (
-      <Card
+      <div
         key={c.key}
         role="link"
         tabIndex={0}
@@ -278,9 +273,9 @@ export function HomeScoresSection(props: HomeScoresSectionProps) {
           }
         }}
         aria-label={`${c.title}: ${c.value} ${c.sub ?? ''} — abrir`}
-        className="group cursor-pointer border-soul-gold/30 bg-gradient-to-br from-soul-gold/10 via-card to-soul-copper/10 dark:from-soul-gold/15 dark:via-card dark:to-soul-copper/15 shadow-subtle hover:shadow-md hover:border-soul-gold/50 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-soul-gold-deep dark:focus-visible:ring-soul-gold-light focus-visible:outline-none motion-reduce:transition-none"
+        className="group flex flex-col cursor-pointer rounded-xl border border-soul-gold/30 bg-gradient-to-br from-soul-gold/10 to-soul-copper/10 dark:from-soul-gold/15 dark:to-soul-copper/15 p-3.5 shadow-subtle hover:shadow-md hover:border-soul-gold/50 transition-all duration-200 focus-visible:ring-2 focus-visible:ring-soul-gold-deep dark:focus-visible:ring-soul-gold-light focus-visible:outline-none motion-reduce:transition-none"
       >
-        <CardContent className="p-3.5 flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <ScoreRing value={c.ringValue} color={c.ringColor} size="sm">
             <span className="text-sm sm:text-base font-bold tracking-tight text-foreground tabular-nums leading-none">
               {c.value}
@@ -288,49 +283,63 @@ export function HomeScoresSection(props: HomeScoresSectionProps) {
           </ScoreRing>
           <div className="min-w-0 flex-1">
             <p className="eyebrow leading-tight">{c.eyebrow}</p>
-            <h3 className="font-display text-base sm:text-lg font-semibold text-foreground leading-snug">
+            <h3 className="font-display text-base sm:text-lg font-semibold text-foreground leading-snug break-words">
               {c.title}
             </h3>
             {c.sub && <p className="text-xs text-muted-foreground leading-snug">{c.sub}</p>}
           </div>
-          <Icon
-            className="h-4 w-4 shrink-0 text-soul-gold-deep dark:text-soul-gold-light opacity-70 group-hover:opacity-100 transition-opacity"
-            aria-hidden="true"
-          />
-        </CardContent>
-      </Card>
+        </div>
+        <Icon
+          className="mt-2.5 h-4 w-4 self-end text-soul-gold-deep dark:text-soul-gold-light opacity-70 group-hover:opacity-100 transition-opacity motion-reduce:transition-none"
+          aria-hidden="true"
+        />
+      </div>
     )
   }
 
   const loadingState = props.loading || (props.metrics.length === 0 && !extra)
 
   return (
-    <section className="space-y-2.5 min-w-0" aria-label="Seus scores de saúde">
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-base font-semibold text-foreground">Scores</h2>
-        <Activity
-          className="h-3.5 w-3.5 text-soul-gold-deep dark:text-soul-gold-light"
+    <section className="min-w-0" aria-label="Seus scores de saúde">
+      <div className="relative overflow-hidden rounded-2xl border border-soul-gold/30 bg-gradient-to-br from-[#faf4ea] via-card to-[#f5e9d6] dark:from-[#2d2216] dark:via-card dark:to-[#3a2a1b] p-4 sm:p-5 shadow-md space-y-4">
+        {/* Brilho radial dourado discreto, ecoando o soul-bg das telas de marca */}
+        <div
           aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_260px_at_50%_-40%,rgba(232,211,168,0.5),transparent_70%)] dark:bg-[radial-gradient(700px_260px_at_50%_-40%,rgba(201,160,92,0.18),transparent_70%)]"
         />
-      </div>
 
-      {loadingState ? (
-        <>
-          <Skeleton className="mx-auto h-[108px] sm:h-[128px] w-full max-w-sm rounded-xl" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {[0, 1].map((i) => (
-              <Skeleton key={i} className="h-[96px] sm:h-[104px] rounded-xl" />
-            ))}
+        {/* Cabeçalho */}
+        <div className="relative flex items-center justify-between gap-2">
+          <h2 className="font-display text-lg sm:text-xl font-semibold text-foreground">Scores</h2>
+          <div className="flex items-center gap-1.5">
+            <Activity
+              className="h-3.5 w-3.5 text-soul-gold-deep dark:text-soul-gold-light"
+              aria-hidden="true"
+            />
+            <span className="eyebrow">Saúde e Bem Estar</span>
           </div>
-        </>
-      ) : (
-        <>
-          {featuredCard && renderFeatured(featuredCard)}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {compactCards.map((c) => renderCompact(c))}
+        </div>
+
+        {loadingState ? (
+          <>
+            <div className="flex justify-center">
+              <Skeleton className="h-[108px] sm:h-[128px] w-full max-w-sm rounded-xl" />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              {[0, 1].map((i) => (
+                <Skeleton key={i} className="h-[96px] sm:h-[104px] rounded-xl" />
+              ))}
+            </div>
+          </>
+        ) : (
+          <div className="relative grid grid-cols-1 sm:grid-cols-[1fr_minmax(0,2fr)] gap-3 items-start">
+            {featuredCard && renderFeatured(featuredCard)}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 min-w-0 self-center">
+              {compactCards.map((c) => renderCompact(c))}
+            </div>
           </div>
-        </>
-      )}
+        )}
+      </div>
     </section>
   )
 }
