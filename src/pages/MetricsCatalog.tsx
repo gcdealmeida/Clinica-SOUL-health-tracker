@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
 import { CATEGORY_DEFINITIONS } from '@/pages/RegisterMetric'
 import { formatMetricValue, formatRecordWhen, numericValueOf } from '@/lib/metricsCatalog'
+import { stepsToday } from '@/lib/stepsAgg'
 import { loadMetricsCatalogHidden } from '@/services/preferences'
 import { MetricsCustomizeDialog } from '@/components/metric/MetricsCustomizeDialog'
 
@@ -21,6 +22,7 @@ export default function MetricsCatalogPage() {
   const { user } = useAuth()
   const [latest, setLatest] = useState<Record<string, HealthMetric | undefined>>({})
   const [previous, setPrevious] = useState<Record<string, HealthMetric | undefined>>({})
+  const [stepsList, setStepsList] = useState<HealthMetric[]>([])
   const [loading, setLoading] = useState(true)
   const [hidden, setHidden] = useState<string[]>([])
   const [customizeOpen, setCustomizeOpen] = useState(false)
@@ -31,14 +33,18 @@ export default function MetricsCatalogPage() {
     setLoading(true)
     Promise.all([
       loadMetricsCatalogHidden(),
+      // Passos: trazemos mais registros para agregar o TOTAL do dia atual
+      // (cada registro do relógio/app é um acumulado parcial do mesmo dia)
+      healthService.listUserMetrics(undefined, 200, 'passos' as never),
       ...CATEGORY_DEFINITIONS.map(async (def) => {
         const [last, prev] = await healthService.listUserMetrics(undefined, 2, def.id)
         return [def.id, last, prev] as const
       }),
     ])
-      .then(([hiddenList, ...entries]) => {
+      .then(([hiddenList, stepsRecords, ...entries]) => {
         if (cancelled) return
         setHidden(hiddenList)
+        setStepsList(stepsRecords)
         const lastMap: Record<string, HealthMetric | undefined> = {}
         const prevMap: Record<string, HealthMetric | undefined> = {}
         for (const [id, last, prev] of entries) {
@@ -122,6 +128,21 @@ export default function MetricsCatalogPage() {
                 const last = latest[def.id]
                 const Icon = def.icon
                 const variation = variationOf(def.id)
+                // Passos: a linha mostra SOMENTE o total do dia atual (agregado
+                // do último acumulado de cada registro do relógio/app), nunca
+                // o último registro bruto.
+                const isSteps = def.id === 'passos'
+                const todayTotal = isSteps ? stepsToday(stepsList) : null
+                const when = isSteps
+                  ? todayTotal !== null && stepsList.length > 0
+                    ? formatRecordWhen(
+                        stepsList.find((m) => (m.date_time || '').slice(0, 10) >= todayStrLocal())
+                          ?.date_time,
+                      ) || 'hoje'
+                    : 'hoje'
+                  : last
+                    ? formatRecordWhen(last.date_time)
+                    : 'sem registros'
                 return (
                   <li key={def.id}>
                     <Link
@@ -138,13 +159,7 @@ export default function MetricsCatalogPage() {
                           {def.name}
                         </span>
                         <span className="block text-xs text-muted-foreground">
-                          {loading ? (
-                            <Skeleton className="h-3 w-16 rounded" />
-                          ) : last ? (
-                            formatRecordWhen(last.date_time)
-                          ) : (
-                            'sem registros'
-                          )}
+                          {loading ? <Skeleton className="h-3 w-16 rounded" /> : when}
                         </span>
                       </span>
                       {variation !== null && (
@@ -158,7 +173,11 @@ export default function MetricsCatalogPage() {
                         </span>
                       )}
                       <span className="text-sm font-semibold text-foreground text-right shrink-0">
-                        {loading ? '' : formatMetricValue(last, def)}
+                        {loading
+                          ? ''
+                          : isSteps
+                            ? `${todayTotal !== null && todayTotal > 0 ? todayTotal.toLocaleString('pt-BR') : '0'} passos hoje`
+                            : formatMetricValue(last, def)}
                       </span>
                       <ChevronRight
                         className="h-4 w-4 text-muted-foreground shrink-0"

@@ -20,6 +20,7 @@ import MetricDetailPage from '@/pages/MetricDetail'
 import MetricsCatalogPage from '@/pages/MetricsCatalog'
 import MetricsCategoryPage from '@/pages/MetricsCategory'
 import MetricsChartsPage from '@/pages/MetricsCharts'
+import StepsPanelPage from '@/pages/StepsPanel'
 import ProfilePage from '@/pages/Profile'
 import { ProfileScorePage } from '@/pages/ProfileScore'
 import BiomarkersPanelPage from '@/pages/BiomarkersPanel'
@@ -73,6 +74,8 @@ export default function App() {
               {/* Lista "Todos" de métricas e página por métrica (só cliente) */}
               <Route path="/metricas" element={<MetricsCatalogPage />} />
               <Route path="/metricas/charts" element={<MetricsChartsPage />} />
+              {/* Painel de acompanhamento da Atividade/Passos (rota específica antes de :categoria) */}
+              <Route path="/metricas/passos" element={<StepsPanelPage />} />
               <Route path="/metricas/:categoria" element={<MetricsCategoryPage />} />
             </Route>
 

@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { SymptomsCard } from '@/components/symptoms/SymptomsCard'
+import { ActivitySection } from '@/components/home/ActivitySection'
 
 import { toast } from 'sonner'
 import {
@@ -353,6 +354,9 @@ export default function HomePage() {
           medications={plannedMeds}
           loading={loading}
         />
+
+        {/* Atividade: gravações de exercícios + dados de apps/relógios + painel de passos */}
+        <ActivitySection />
 
         {/* Cards de métricas (estilo Guava) */}
         <section className="space-y-2">
