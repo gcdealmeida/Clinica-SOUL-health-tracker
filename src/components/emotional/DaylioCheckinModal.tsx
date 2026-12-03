@@ -22,6 +22,7 @@ import {
   SOCIAL_OPTIONS,
   HIGH_MED_LOW_OPTIONS,
   deriveLifeAspectsFromLog,
+  formatDateFriendly,
 } from '@/lib/emotionalDaylio'
 import { SpeedometerGauge } from './SpeedometerGauge'
 import { emotionalService } from '@/services/emotional'
@@ -244,7 +245,7 @@ export const DaylioCheckinModal: React.FC<DaylioCheckinModalProps> = ({
                 Check-in de Hoje
               </DialogTitle>
               <DialogDescription className="text-xs text-muted-foreground mt-1">
-                {todayLabel} • Como você quer registrar este momento?
+                {formatDateFriendly(todayStr())} • Como você quer registrar este momento?
               </DialogDescription>
             </div>
 

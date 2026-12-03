@@ -37,7 +37,10 @@ export const EmotionalDiaryPage: React.FC = () => {
   const [guidelinesOpen, setGuidelinesOpen] = useState(true)
 
   const today = todayStr()
-  const todayLog = logs.find((l) => (l.date || '').slice(0, 10) === today)
+  // Prioriza o COMPLETO do dia; se houver só rápidos, usa o mais recente deles
+  const todayLogs = logs.filter((l) => (l.date || '').slice(0, 10) === today)
+  const todayLog = todayLogs.find((l) => l.type !== 'rapido') || todayLogs[0] || null
+  const todayRapidosCount = todayLogs.filter((l) => l.type === 'rapido').length
 
   const fetchLogs = async () => {
     try {
@@ -92,15 +95,29 @@ export const EmotionalDiaryPage: React.FC = () => {
 
   const handleSavedCheckin = (saved: EmotionalLog) => {
     setLogs((prev) => {
-      const exists = prev.some(
-        (l) => l.id === saved.id || (l.date || '').slice(0, 10) === saved.date,
-      )
-      if (exists) {
-        return prev.map((l) =>
-          l.id === saved.id || (l.date || '').slice(0, 10) === saved.date ? saved : l,
-        )
+      const savedDate = (saved.date || '').slice(0, 10)
+      const sameDay = prev.filter((l) => (l.date || '').slice(0, 10) === savedDate)
+      const sameDayCompleto = sameDay.find((l) => l.type !== 'rapido')
+      // Completo faz upsert por dia; rápido cria novo registro (vários no mesmo dia)
+      const replacedId =
+        saved.type === 'completo' ? saved.id || sameDayCompleto?.id || null : saved.id || null
+      if (replacedId && prev.some((l) => l.id === replacedId)) {
+        return prev.map((l) => (l.id === replacedId ? saved : l))
       }
-      return [saved, ...prev]
+      // Remove completos duplicados do mesmo dia (upsert), mantém os rápidos
+      const withoutReplaced =
+        saved.type === 'completo' && replacedId
+          ? prev
+          : saved.type === 'completo' && sameDayCompleto
+            ? prev.filter((l) => l.id !== sameDayCompleto.id)
+            : prev
+      // Reordena: -date, -created (mesma ordem do serviço)
+      return [saved, ...withoutReplaced].sort((a, b) => {
+        const da = (a.date || '').slice(0, 10)
+        const db = (b.date || '').slice(0, 10)
+        if (da !== db) return da < db ? 1 : -1
+        return (a.created || '') < (b.created || '') ? 1 : -1
+      })
     })
   }
 
@@ -221,6 +238,11 @@ export const EmotionalDiaryPage: React.FC = () => {
               )}
               {todayLog.emotions && todayLog.emotions.length > 0 && (
                 <span>• {todayLog.emotions.length} emoções</span>
+              )}
+              {todayRapidosCount > 0 && (
+                <span className="px-2.5 py-0.5 rounded-full bg-[#B98A44]/30 font-bold">
+                  ⚡ {todayRapidosCount} {todayRapidosCount === 1 ? 'rápido' : 'rápidos'} hoje
+                </span>
               )}
             </div>
           )}
