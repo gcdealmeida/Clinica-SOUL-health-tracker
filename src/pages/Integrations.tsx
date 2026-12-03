@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Footprints, RefreshCw, Watch } from 'lucide-react'
+import { ArrowLeft, Flame, Footprints, RefreshCw, Watch } from 'lucide-react'
 import { useAuth } from '@/context/AuthContext'
 import { Navbar } from '@/components/Navbar'
 import { Card, CardContent } from '@/components/ui/card'
@@ -15,6 +15,7 @@ import {
   AppleSyncError,
   loadApplePrefs,
   saveAppleShareAuthorization,
+  syncAppleCalories,
   syncAppleSteps,
 } from '@/services/appleHealth'
 import { healthService } from '@/services/health'
@@ -30,8 +31,10 @@ export default function IntegrationsPage() {
   const [simulating, setSimulating] = useState(false)
   const [savingAuth, setSavingAuth] = useState(false)
   const [stepsToday, setStepsToday] = useState<number | null>(null)
+  const [simulatingCalories, setSimulatingCalories] = useState(false)
+  const [caloriesToday, setCaloriesToday] = useState<number | null>(null)
 
-  // Carrega preferências + o resumo de passos de HOJE (pode não existir).
+  // Carrega preferências + os resumos de passos e calorias de HOJE (podem não existir).
   useEffect(() => {
     if (!user) return
     let cancelled = false
@@ -41,11 +44,15 @@ export default function IntegrationsPage() {
       healthService
         .listUserMetrics(undefined, 1, 'passos')
         .then((list) => list.find((m) => (m.date_time || '').slice(0, 10) === todayStr()) ?? null),
+      healthService
+        .listUserMetrics(undefined, 1, 'calorias')
+        .then((list) => list.find((m) => (m.date_time || '').slice(0, 10) === todayStr()) ?? null),
     ])
-      .then(([p, todayRecord]) => {
+      .then(([p, todayRecord, caloriesRecord]) => {
         if (cancelled) return
         setPrefs(p)
         setStepsToday(todayRecord ? (todayRecord.numeric_value ?? 0) : null)
+        setCaloriesToday(caloriesRecord ? (caloriesRecord.numeric_value ?? 0) : null)
       })
       .catch(() => {
         if (!cancelled) toast.error('Não foi possível carregar a integração Apple Saúde')
@@ -82,6 +89,32 @@ export default function IntegrationsPage() {
       toast.error(msg)
     } finally {
       setSimulating(false)
+    }
+  }
+
+  /** Simula a sincronização de HOJE: calorias ativas aleatórias 150–900 kcal. */
+  const handleSimulateCalories = async () => {
+    setSimulatingCalories(true)
+    try {
+      const demoKcal = 150 + Math.floor(Math.random() * 751)
+      const result = await syncAppleCalories(demoKcal, todayStr())
+      setCaloriesToday(demoKcal)
+      setPrefs((prev) => (prev ? { ...prev, lastSync: result.last_sync } : prev))
+      toast.success(
+        result.mode === 'updated'
+          ? `Sincronização atualizada: ${demoKcal.toLocaleString('pt-BR')} kcal ativas hoje (registro do dia atualizado, sem duplicar)`
+          : `Sincronização criada: ${demoKcal.toLocaleString('pt-BR')} kcal ativas hoje`,
+      )
+      const fresh = await loadApplePrefs()
+      if (fresh) setPrefs(fresh)
+    } catch (err) {
+      const msg =
+        err instanceof AppleSyncError
+          ? err.message
+          : 'Não foi possível sincronizar — tente novamente.'
+      toast.error(msg)
+    } finally {
+      setSimulatingCalories(false)
     }
   }
 
@@ -174,8 +207,8 @@ export default function IntegrationsPage() {
               a sua própria sessão.
             </p>
 
-            {/* Última sincronização + passos do dia */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Última sincronização + passos e calorias do dia */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl border border-border/60 bg-muted/30 p-3">
                 <p className="text-xs font-medium text-muted-foreground">Última sincronização</p>
                 {loading ? (
@@ -202,6 +235,22 @@ export default function IntegrationsPage() {
                   </p>
                 )}
               </div>
+              <div className="rounded-xl border border-border/60 bg-muted/30 p-3">
+                <p className="text-xs font-medium text-muted-foreground">
+                  Calorias ativas de hoje (registro)
+                </p>
+                {loading ? (
+                  <Skeleton className="h-5 w-24 mt-1 rounded" />
+                ) : (
+                  <p className="text-sm font-semibold text-foreground mt-0.5">
+                    {caloriesToday === null ? (
+                      <span className="text-muted-foreground font-normal">Sem dados ainda</span>
+                    ) : (
+                      `${caloriesToday.toLocaleString('pt-BR')} kcal`
+                    )}
+                  </p>
+                )}
+              </div>
             </div>
 
             {/* Simular sincronização */}
@@ -221,6 +270,28 @@ export default function IntegrationsPage() {
                 Grava um valor de exemplo (3.000–12.000 passos) como o resumo do dia via endpoint
                 autenticado. Sincronizar de novo atualiza o registro do mesmo dia (upsert), sem
                 duplicar.
+              </p>
+            </div>
+
+            {/* Simular sincronização de calorias ativas */}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <Button
+                onClick={handleSimulateCalories}
+                disabled={simulatingCalories || loading}
+                variant="outline"
+                className="w-full sm:w-auto"
+              >
+                <Flame
+                  className={`h-4 w-4 mr-2 ${simulatingCalories ? 'animate-pulse motion-reduce:animate-none' : ''}`}
+                  aria-hidden="true"
+                />
+                {simulatingCalories
+                  ? 'Sincronizando…'
+                  : 'Simular sincronização de calorias ativas de hoje'}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                Grava um valor de exemplo (150–900 kcal) como calorias ativas do dia. Mesmo dia
+                ressincronizado atualiza o registro, e zero kcal é um valor válido.
               </p>
             </div>
 

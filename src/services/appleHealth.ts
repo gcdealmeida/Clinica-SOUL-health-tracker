@@ -8,6 +8,7 @@ import pb from '@/lib/pocketbase/client'
 import { nowLocalDateTime, todayStr } from '@/lib/localDate'
 
 export const APPLE_STEPS_ENDPOINT = '/backend/v1/health/apple/steps'
+export const APPLE_CALORIES_ENDPOINT = '/backend/v1/health/apple/active-calories'
 
 export interface AppleSyncResult {
   ok: boolean
@@ -15,6 +16,18 @@ export interface AppleSyncResult {
   record_id: string
   date: string
   steps: number
+  unit: string
+  last_sync: string
+  source: string
+  connected: boolean
+}
+
+export interface AppleCaloriesSyncResult {
+  ok: boolean
+  mode: 'created' | 'updated'
+  record_id: string
+  date: string
+  calories: number
   unit: string
   last_sync: string
   source: string
@@ -70,6 +83,46 @@ export async function syncAppleSteps(
     )
   }
   return payload as AppleSyncResult
+}
+
+/**
+ * Envia um resumo diário de CALORIAS ATIVAS (kcal) ao endpoint autenticado,
+ * com a sessão atual. Mesmo tratamento dos passos: mesmo dia atualiza o registro
+ * (upsert), zero é valor válido. `date` default = hoje (AAAA-MM-DD local).
+ */
+export async function syncAppleCalories(
+  calories: number,
+  date: string = todayStr(),
+): Promise<AppleCaloriesSyncResult> {
+  const token = pb.authStore.token
+  if (!token) {
+    throw new AppleSyncError('Sessão expirada — faça login novamente.', 401, 'UNAUTHENTICATED')
+  }
+
+  const res = await fetch(pb.buildUrl(APPLE_CALORIES_ENDPOINT), {
+    method: 'POST',
+    headers: {
+      Authorization: token,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ date, calories }),
+  })
+
+  let payload: any = null
+  try {
+    payload = await res.json()
+  } catch {
+    payload = null
+  }
+
+  if (!res.ok) {
+    throw new AppleSyncError(
+      payload?.error || `Falha na sincronização (HTTP ${res.status}).`,
+      res.status,
+      payload?.code || 'HTTP_' + res.status,
+    )
+  }
+  return payload as AppleCaloriesSyncResult
 }
 
 /**
