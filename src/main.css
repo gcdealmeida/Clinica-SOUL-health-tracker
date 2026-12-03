@@ -70,6 +70,8 @@
     --soul-brown: #5a3e2e;
     --soul-brown-light: #6b4a38;
     --soul-copper: #b06a52;
+    /* Linha "Estresse Zen" do gráfico de evolução: marrom no claro, creme no escuro */
+    --soul-estresse-line: #5a3e2e;
   }
 
   .dark {
@@ -123,6 +125,8 @@
     --chart-3: 36 30% 70%;
     --chart-4: 40 40% 48%;
     --chart-5: 30 30% 62%;
+
+    --soul-estresse-line: #e8d3a8;
   }
 
   /* NEVER REMOVE THIS */
@@ -189,6 +193,13 @@
     background:
       radial-gradient(1100px 500px at 50% -10%, rgba(201, 160, 92, 0.14), transparent 70%),
       radial-gradient(900px 420px at 85% 110%, rgba(176, 106, 82, 0.12), transparent 70%), #241910;
+  }
+
+  /* Legenda do gráfico "Evolução no Período" (Painel): marca o tom da linha
+     Estresse Zen, que segue a variável --soul-estresse-line (marrom no claro,
+     creme no escuro) */
+  .soul-estresse-dot {
+    background-color: var(--soul-estresse-line);
   }
 }
 

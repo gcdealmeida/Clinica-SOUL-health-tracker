@@ -13,6 +13,7 @@ import { AllIntakesDialog } from '@/components/AllIntakesDialog'
 import { loadDashboardPreferences, saveDashboardPreferences } from '@/services/preferences'
 import { HealthMetric, EmotionalLog, Meal, MedicalRecord } from '@/types'
 import { HomeScoresSection } from '@/components/home/HomeScoresSection'
+import { EmotionalEvolutionChart } from '@/components/home/EmotionalEvolutionChart'
 import { Navbar } from '@/components/Navbar'
 import { UserMenuDropdown } from '@/components/menu/UserMenuDropdown'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -567,7 +568,7 @@ export default function HomePage() {
           <SymptomsCard metrics={metrics} onChanged={loadAll} />
         </div>
 
-        {/* Diário emocional — 2 links de redirecionamento: Abrir Diário e Fazer Check-In */}
+        {/* Diário emocional — check-in (modal do diário) + link Abrir Diário; sem botão duplicado */}
         <Card className="border-border/60">
           <CardHeader className="pb-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -618,19 +619,16 @@ export default function HomePage() {
                 )}
               </div>
             ) : (
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 rounded-xl border border-dashed border-border/80 p-3 bg-muted/20">
+              <div className="rounded-xl border border-dashed border-border/80 p-3 bg-muted/20">
                 <p className="text-xs text-muted-foreground">
-                  Nenhum check-in registrado hoje ainda. Que tal registrar como você se sente agora?
+                  Nenhum check-in registrado hoje ainda. Use o botão Fazer Check-In acima para
+                  registrar como você se sente agora.
                 </p>
-                <Button
-                  size="sm"
-                  asChild
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold h-8 shrink-0"
-                >
-                  <Link to="/diario-emocional?checkin=1">Fazer Check-In</Link>
-                </Button>
               </div>
             )}
+
+            {/* Evolução no Período — últimos 30 dias, mesma fonte de check-ins do diário */}
+            <EmotionalEvolutionChart logs={emotionalLogs} />
 
             {emoSummary.logs.length > 0 && (
               <div className="flex flex-wrap items-center gap-3 pt-1 text-[11px] text-muted-foreground border-t border-border/40">
