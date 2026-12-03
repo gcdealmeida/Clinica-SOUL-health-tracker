@@ -135,7 +135,7 @@ export const EmotionalDiaryPage: React.FC = () => {
             <div className="space-y-3 max-w-3xl">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-semibold">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>Diário Emocional & Vida 360º • Estilo Daylio</span>
+                <span>Diário Emocional</span>
               </div>
 
               <div>
@@ -247,6 +247,55 @@ export const EmotionalDiaryPage: React.FC = () => {
               )}
             </div>
           )}
+        </div>
+
+        {/* Os dois tipos de Check-in + como entram no Score Emocional */}
+        <div className="rounded-3xl border border-border/70 bg-card p-4 sm:p-5 shadow-sm">
+          <div className="flex items-center gap-2 mb-3">
+            <Info className="w-4 h-4 shrink-0 text-[#B98A44]" />
+            <h2 className="text-xs sm:text-sm font-bold text-foreground tracking-wide">
+              Dois tipos de Check-in
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="flex items-start gap-3 p-3 rounded-2xl bg-[#B98A44]/10 border border-[#B98A44]/25">
+              <span className="w-8 h-8 rounded-xl bg-[#B98A44] text-white flex items-center justify-center shrink-0">
+                <Award className="w-4 h-4" />
+              </span>
+              <div className="text-xs leading-relaxed space-y-1">
+                <p className="font-bold text-[#B98A44] dark:text-[#D9B071]">Check-in Completo</p>
+                <p className="text-muted-foreground">
+                  A avaliação completa do dia: humor, energia, estresse e a Roda da Vida 360º com os
+                  11 aspectos. Feito uma vez por dia — atualiza o registro do dia. É a base do Score
+                  Emocional.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 p-3 rounded-2xl bg-[#B06A52]/10 border border-[#B06A52]/25">
+              <span className="w-8 h-8 rounded-xl bg-[#B06A52] text-white flex items-center justify-center shrink-0">
+                <Zap className="w-4 h-4" />
+              </span>
+              <div className="text-xs leading-relaxed space-y-1">
+                <p className="font-bold text-[#B06A52] dark:text-[#D08E76]">Check-in Rápido</p>
+                <p className="text-muted-foreground">
+                  Registro de 1 minuto: humor, energia, estresse, emoções e o que mais te afetou
+                  hoje. Pode ser feito várias vezes ao dia, sem substituir os anteriores — para
+                  acompanhar como o humor varia.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <p className="mt-3 pt-3 border-t border-border/70 text-[11px] sm:text-xs text-muted-foreground flex items-start gap-1.5">
+            <TrendingUp className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#B98A44] dark:text-[#D9B071]" />
+            <span>
+              <span className="font-semibold text-foreground">Score Emocional:</span> usa o Completo
+              (com a Roda 360º) e também os Rápidos do dia; com mais de um registro no mesmo dia,
+              vale a média do dia.
+            </span>
+          </p>
         </div>
 
         {/* Abas Superiores: Vida 360º vs Histórico Daylio */}
