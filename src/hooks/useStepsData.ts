@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { pb } from '@/lib/pocketbase/client'
+import pb from '@/lib/pocketbase/client'
 import { healthService } from '@/services/health'
 import { HealthCategory, HealthMetric } from '@/types'
 

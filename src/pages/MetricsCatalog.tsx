@@ -12,6 +12,7 @@ import { toast } from 'sonner'
 import { CATEGORY_DEFINITIONS } from '@/pages/RegisterMetric'
 import { formatMetricValue, formatRecordWhen, numericValueOf } from '@/lib/metricsCatalog'
 import { stepsToday } from '@/lib/stepsAgg'
+import { todayStr } from '@/lib/localDate'
 import { loadMetricsCatalogHidden } from '@/services/preferences'
 import { MetricsCustomizeDialog } from '@/components/metric/MetricsCustomizeDialog'
 
@@ -136,7 +137,7 @@ export default function MetricsCatalogPage() {
                 const when = isSteps
                   ? todayTotal !== null && stepsList.length > 0
                     ? formatRecordWhen(
-                        stepsList.find((m) => (m.date_time || '').slice(0, 10) >= todayStrLocal())
+                        stepsList.find((m) => (m.date_time || '').slice(0, 10) >= todayStr())
                           ?.date_time,
                       ) || 'hoje'
                     : 'hoje'

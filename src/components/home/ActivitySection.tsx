@@ -24,12 +24,6 @@ import { formatRecordWhen } from '@/lib/metricsCatalog'
  *  (b) painel de passos com totais por dia, semana e mês + meta diária.
  */
 
-const fmtDate = (dateKey: string): string => {
-  const d = new Date(`${dateKey}T12:00:00`)
-  if (isNaN(d.getTime())) return dateKey
-  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
-}
-
 export function ActivitySection() {
   const navigate = useNavigate()
   const { steps, activity, goal, loading, saveGoal } = useStepsData()

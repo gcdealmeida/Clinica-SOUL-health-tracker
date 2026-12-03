@@ -177,7 +177,7 @@ export default function StepsPanelPage() {
   const navigate = useNavigate()
   const { steps, activity, goal, loading, saveGoal } = useStepsData()
   const [goalOpen, setGoalOpen] = useState(false)
-  const [maxDays, setMaxDays] = useState(30)
+  const maxDays = 30
 
   const target = goal?.target || 0
   const today = stepsToday(steps)
