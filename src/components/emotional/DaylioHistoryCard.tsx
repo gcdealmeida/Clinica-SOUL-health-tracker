@@ -10,7 +10,21 @@ import {
   HIGH_MED_LOW_OPTIONS,
 } from '@/lib/emotionalDaylio'
 import { Button } from '@/components/ui/button'
-import { Trash2, Calendar, Sparkles } from 'lucide-react'
+import { Trash2, Calendar, Sparkles, Zap } from 'lucide-react'
+
+/** Selo Rápido/Completo do check-in */
+const TypeBadge: React.FC<{ log: EmotionalLog }> = ({ log }) =>
+  log.type === 'rapido' ? (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-amber-100 text-amber-800 border border-amber-300/60 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800/60">
+      <Zap className="w-3 h-3" />
+      Rápido
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide bg-emerald-50 text-emerald-700 border border-emerald-200/70 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800/60">
+      <Sparkles className="w-3 h-3" />
+      Completo
+    </span>
+  )
 
 interface DaylioHistoryCardProps {
   log: EmotionalLog
@@ -52,6 +66,7 @@ export const DaylioHistoryCard: React.FC<DaylioHistoryCardProps> = ({ log, onDel
               <span className="text-[10px] font-medium text-muted-foreground">
                 {(log.created || '').slice(11, 16) || 'Check-in diário'}
               </span>
+              <TypeBadge log={log} />
             </div>
             <h3 className="text-lg font-extrabold text-foreground capitalize tracking-tight mt-0.5">
               {log.mood_label || mood.label}

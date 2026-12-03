@@ -26,7 +26,7 @@ import { SpeedometerGauge } from './SpeedometerGauge'
 import { emotionalService } from '@/services/emotional'
 import { todayStr } from '@/lib/localDate'
 import { EmotionalLog } from '@/types'
-import { CheckCircle2 } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Gauge, Zap } from 'lucide-react'
 
 export interface CheckinFormState {
   moodScore: number
@@ -83,6 +83,25 @@ export const DaylioCheckinModal: React.FC<DaylioCheckinModalProps> = ({
 }) => {
   const [form, setForm] = useState<CheckinFormState>(() => initialFormStateFromLog(initialLog))
   const [submitting, setSubmitting] = useState(false)
+  // Passo de escolha do tipo de check-in (apenas em registro novo); edição abre direto no modo do log
+  const [modeChoice, setModeChoice] = useState<'escolha' | 'rapido' | 'completo'>('escolha')
+  const [mode, setMode] = useState<'rapido' | 'completo'>('completo')
+
+  // Reage a mudanças de initialLog/open: registro novo volta ao passo de escolha;
+  // edição de log existente entra direto no modo correspondente ao tipo dele
+  React.useEffect(() => {
+    if (!open) return
+    if (initialLog) {
+      const t = initialLog.type || 'completo'
+      setMode(t)
+      setModeChoice(t)
+      setForm(initialFormStateFromLog(initialLog))
+    } else {
+      setModeChoice('escolha')
+      setMode('completo')
+      setForm(initialFormStateFromLog(null))
+    }
+  }, [open, initialLog])
 
   const updateField = <K extends keyof CheckinFormState>(key: K, val: CheckinFormState[K]) => {
     setForm((prev) => ({ ...prev, [key]: val }))
@@ -105,6 +124,7 @@ export const DaylioCheckinModal: React.FC<DaylioCheckinModalProps> = ({
     const today = todayStr()
 
     try {
+      const isRapido = mode === 'rapido'
       const draftLog: Partial<EmotionalLog> = {
         mood_score: form.moodScore,
         energy_level: form.energyLevel,

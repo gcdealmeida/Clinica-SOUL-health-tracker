@@ -99,8 +99,12 @@ export function computeEmotionalScore(logs: EmotionalLog[]): EmotionalScoreSumma
     }
   }
 
-  // Ordena por data decrescente
-  const sorted = [...logs].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+  // Ordena por data decrescente (desempate pelo mais recente criado)
+  const sorted = [...logs].sort(
+    (a, b) =>
+      (b.date || '').localeCompare(a.date || '') ||
+      (b.created || '').localeCompare(a.created || ''),
+  )
   // Pega os check-ins mais recentes (até 7)
   const recent = sorted.slice(0, 7)
 
@@ -139,7 +143,10 @@ export function computeEmotionalScore(logs: EmotionalLog[]): EmotionalScoreSumma
       countDaily += 1
     }
 
-    // Aspectos da Vida 360º deste log
+    // Aspectos da Vida 360º deste log — apenas check-ins completos:
+    // o rápido não avaliou os 11 aspectos e deriveLifeAspectsFromLog fabricaria 60/100
+    if ((log.type || 'completo') === 'rapido') return
+
     const aspects = deriveLifeAspectsFromLog(log)
     const aspectValues = Object.values(aspects)
     if (aspectValues.length > 0) {
