@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T18:40:23.757Z",
+  "generatedAt": "2026-12-03T19:09:56.707Z",
   "collections": [
     {
       "name": "users",
@@ -424,9 +424,18 @@
           "type": "json",
           "required": false,
           "system": false
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "required": false,
+          "system": false
         }
       ],
-      "indexes": ["CREATE INDEX idx_emotional_logs_user_date ON emotional_logs (user, date DESC)"]
+      "indexes": [
+        "CREATE INDEX idx_emotional_logs_user_date ON emotional_logs (user, date DESC)",
+        "CREATE INDEX idx_emotional_logs_user_type_date ON emotional_logs (user, type, date DESC)"
+      ]
     },
     {
       "name": "diets",

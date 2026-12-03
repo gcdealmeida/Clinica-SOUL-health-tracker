@@ -211,10 +211,14 @@ export interface LifeAspectRatings {
   emocional?: number
 }
 
+export type EmotionalCheckinType = 'completo' | 'rapido'
+
 export interface EmotionalLog {
   id: string
   user: string
   date: string
+  /** Tipo do check-in: completo (Vida 360º) ou rápido (humor/energia/estresse + emoções) */
+  type?: EmotionalCheckinType
   mood_score: number // 1 a 5
   mood_label: string
   affecting_factors?: string
