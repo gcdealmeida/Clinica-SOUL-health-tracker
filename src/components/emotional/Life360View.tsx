@@ -24,6 +24,7 @@ import {
   Tooltip,
   CartesianGrid,
 } from 'recharts'
+import { averageLogsByDay } from '@/lib/emotionalMetrics'
 import { TrendingUp, Compass } from 'lucide-react'
 
 interface Life360ViewProps {
@@ -65,17 +66,17 @@ export const Life360View: React.FC<Life360ViewProps> = ({ logs, onOpenCheckin })
   const attentionAspectScore = sortedAspects[sortedAspects.length - 1]?.score ?? 0
 
   // Linha do tempo dos registros para gráfico de evolução conforme o período selecionado
-  const timelineData = [...filteredLogs]
-    .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
-    .map((log) => ({
-      date: (log.date || '').slice(5, 10),
-      fullDate: log.date || '',
-      humor: (log.mood_score || 3) * 20,
-      energia: (log.energy_level || 3) * 20,
-      estresse: (6 - (log.stress_level || 3)) * 20, // invertido para quanto maior, melhor
-      humorRaw: log.mood_score || 3,
-      label: log.mood_label || 'Check-in',
-    }))
+  // Média por dia: vários check-ins rápidos no mesmo dia viram UM ponto — a média
+  // dos valores imputados (humor, energia, estresse), não registros repetidos.
+  const timelineData = averageLogsByDay(filteredLogs).map((log) => ({
+    date: (log.date || '').slice(5, 10),
+    fullDate: log.date || '',
+    humor: (log.mood_score || 3) * 20,
+    energia: (log.energy_level || 3) * 20,
+    estresse: (6 - (log.stress_level || 3)) * 20, // invertido para quanto maior, melhor
+    humorRaw: Math.round((log.mood_score || 3) * 10) / 10,
+    label: log.mood_label || 'Check-in',
+  }))
 
   const periodLabels: Record<'day' | 'week' | 'month' | 'year', { title: string; desc: string }> = {
     day: { title: 'Hoje (Dia)', desc: 'Percepção imediata do dia atual' },

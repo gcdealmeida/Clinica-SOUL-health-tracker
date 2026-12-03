@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { EmotionalLog } from '@/types'
-import { EmotionalScoreSummary } from '@/lib/emotionalMetrics'
+import { EmotionalScoreSummary, averageLogsByDay } from '@/lib/emotionalMetrics'
 import { formatDateFriendly } from '@/lib/emotionalDaylio'
 import { Life360View } from '@/components/emotional/Life360View'
 import { Button } from '@/components/ui/button'
@@ -75,9 +75,10 @@ export const EmotionalScorePanel: React.FC<EmotionalScorePanelProps> = ({
 }) => {
   const emoPct = score.hasData ? Math.round((score.score / 10) * 100) : null
 
-  // Médias dos check-ins mais recentes (até 7, mesma janela do computeEmotionalScore)
+  // Médias POR DIA dos últimos 7 dias (mesma janela do computeEmotionalScore):
+  // vários check-ins rápidos no mesmo dia contam uma vez, com a média dos valores.
   const dailyAverages = useMemo(() => {
-    const recent = [...emotionalLogs]
+    const recent = averageLogsByDay(emotionalLogs)
       .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
       .slice(0, 7)
     const pick = (vals: number[]) =>

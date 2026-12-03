@@ -172,7 +172,9 @@ export const DaylioCheckinModal: React.FC<DaylioCheckinModalProps> = ({
       // Rápido: envia apenas os campos do modo enxuto — sem fabricar sono,
       // alimentação, aspectos 360º etc. O serviço SEMPRE cria um novo registro.
       const basePayload = {
-        id: initialLog?.id || undefined,
+        // Rápido NUNCA atualiza registro existente: ignora qualquer id herdado de
+        // initialLog (o modo rápido sempre cria um novo registro do dia).
+        id: isRapido ? undefined : initialLog?.id || undefined,
         date: today,
         type: (isRapido ? 'rapido' : 'completo') as 'rapido' | 'completo',
         mood_score: form.moodScore,

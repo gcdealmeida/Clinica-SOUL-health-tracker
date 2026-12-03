@@ -50,6 +50,51 @@ export interface AspectTimelinePoint {
   scores: Record<LifeAspectKey, number>
 }
 
+/**
+ * Consolida os logs POR DIA: quando há vários check-ins (rápidos) no mesmo dia,
+ * devolve um log sintético por dia com a MÉDIA de humor/energia/estresse dos
+ * valores imputados. Cada avaliação continua guardada no histórico — aqui é
+ * apenas a agregação usada pelos gráficos de evolução e pelo score.
+ */
+export function averageLogsByDay(logs: EmotionalLog[]): EmotionalLog[] {
+  const byDay = new Map<string, EmotionalLog[]>()
+  logs.forEach((l) => {
+    const key = (l.date || '').slice(0, 10)
+    if (!key) return
+    const arr = byDay.get(key)
+    if (arr) arr.push(l)
+    else byDay.set(key, [l])
+  })
+
+  const avgOf = (
+    dayLogs: EmotionalLog[],
+    pick: (l: EmotionalLog) => unknown,
+  ): number | undefined => {
+    const vals = dayLogs.map(pick).filter((v): v is number => typeof v === 'number' && v > 0)
+    return vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : undefined
+  }
+
+  return Array.from(byDay.entries())
+    .map(([day, dayLogs]) => {
+      if (dayLogs.length === 1) return dayLogs[0]
+      // base = COMPLETO do dia quando houver (preserva sono/alimentação/aspectos 360º
+      // no score); sem completo, o mais recente do dia (rótulo/emoções de referência)
+      const sortedByCreated = [...dayLogs].sort((a, b) =>
+        (b.created || '').localeCompare(a.created || ''),
+      )
+      const base =
+        sortedByCreated.find((l) => (l.type || 'completo') !== 'rapido') || sortedByCreated[0]
+      return {
+        ...base,
+        date: day,
+        mood_score: avgOf(dayLogs, (l) => l.mood_score),
+        energy_level: avgOf(dayLogs, (l) => l.energy_level),
+        stress_level: avgOf(dayLogs, (l) => l.stress_level),
+      }
+    })
+    .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+}
+
 export function buildTimelinePoints(logs: EmotionalLog[], limit = 14): AspectTimelinePoint[] {
   const sorted = [...logs].sort((a, b) => (a.date || '').localeCompare(b.date || ''))
   const recent = sorted.slice(-limit)
@@ -99,13 +144,15 @@ export function computeEmotionalScore(logs: EmotionalLog[]): EmotionalScoreSumma
     }
   }
 
-  // Ordena por data decrescente (desempate pelo mais recente criado)
-  const sorted = [...logs].sort(
+  // Componente DIÁRIO: consolida POR DIA — quando o mesmo dia tem vários check-ins
+  // rápidos, cada dia conta uma vez, com a MÉDIA do humor/energia/estresse lançados.
+  const byDay = averageLogsByDay(logs)
+  const sorted = byDay.sort(
     (a, b) =>
       (b.date || '').localeCompare(a.date || '') ||
       (b.created || '').localeCompare(a.created || ''),
   )
-  // Pega os check-ins mais recentes (até 7)
+  // Pega os dias mais recentes (até 7)
   const recent = sorted.slice(0, 7)
 
   let sumDailyScore = 0

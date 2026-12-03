@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { EmotionalLog } from '@/types'
+import { averageLogsByDay } from '@/lib/emotionalMetrics'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Link } from 'react-router-dom'
 import {
@@ -57,18 +58,19 @@ export function EmotionalEvolutionChart({ logs }: EmotionalEvolutionChartProps) 
       since.getDate(),
     ).padStart(2, '0')}`
 
-    return [...logs]
-      .filter((l) => (l.date || '').slice(0, 10) >= sinceKey)
-      .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
-      .map((log) => ({
+    // Média por dia: quando há vários check-ins rápidos no mesmo dia, o ponto do
+    // gráfico é a média dos valores imputados naquele dia (humor, energia, estresse).
+    return averageLogsByDay([...logs].filter((l) => (l.date || '').slice(0, 10) >= sinceKey)).map(
+      (log) => ({
         date: shortDayLabel(log.date || ''),
         fullDate: log.date || '',
         humor: (log.mood_score || 3) * 20,
         energia: (log.energy_level || 3) * 20,
         estresse: (6 - (log.stress_level || 3)) * 20, // invertido: quanto maior, mais zen
-        humorRaw: log.mood_score || 3,
+        humorRaw: Math.round((log.mood_score || 3) * 10) / 10,
         label: log.mood_label || 'Check-in',
-      }))
+      }),
+    )
   }, [logs])
 
   const pointCount = evolutionData.length

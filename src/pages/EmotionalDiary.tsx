@@ -59,20 +59,21 @@ export const EmotionalDiaryPage: React.FC = () => {
   }, [])
 
   // Suporte a deep-link: /diario-emocional?checkin=1 abre direto o modal do dia
+  // Novo check-in SEMPRE abre a escolha Rápido/Completo com formulário novo —
+  // passar o log de hoje aqui fazia o modal editar (update) em vez de criar.
   useEffect(() => {
     if (searchParams.get('checkin') === '1' || searchParams.get('checkin') === 'true') {
-      // Se tiver log de hoje, preenche para edição, senão novo
-      setEditingLog(todayLog || null)
+      setEditingLog(null)
       setCheckinOpen(true)
       // Limpa a query param sem recarregar para manter a URL limpa
       const nextParams = new URLSearchParams(searchParams)
       nextParams.delete('checkin')
       setSearchParams(nextParams, { replace: true })
     }
-  }, [searchParams, todayLog, setSearchParams])
+  }, [searchParams, setSearchParams])
 
   const handleOpenNewCheckin = () => {
-    setEditingLog(todayLog || null)
+    setEditingLog(null)
     setCheckinOpen(true)
   }
 
@@ -160,7 +161,7 @@ export const EmotionalDiaryPage: React.FC = () => {
                 className="bg-white hover:bg-white/90 text-emerald-800 font-bold px-6 py-3 h-12 rounded-2xl shadow-md text-sm gap-2 transition-all hover:scale-[1.02]"
               >
                 <Plus className="h-4 w-4" />
-                {todayLog ? 'Editar Check-in de Hoje' : 'Fazer Check-in de Hoje'}
+                Fazer Check-in de Hoje
               </Button>
             </div>
           </div>
