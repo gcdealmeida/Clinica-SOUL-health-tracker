@@ -11,6 +11,7 @@ import {
   IMPORT_ACCEPT,
   contentHashOf,
   fileKindOf,
+  textImportSizeRejection,
   importAssist,
   extractAndEnqueueText,
   importKickoff,
@@ -336,6 +337,16 @@ export function ImportFilesSection() {
         if (looksLikeAppleHealthExport(file)) {
           processAppleEntry(localId, file)
           continue
+        }
+        // CSV/TXT/DOCX/XLSX são lidos inteiros na memória — arquivos absurdos
+        // (ex. CSV do Garmin com anos de dados) recebem mensagem própria, antes
+        // de qualquer hash/upload. PDF/imagem não passa por aqui (vão por FormData).
+        if (kind !== 'pdf' && kind !== 'image') {
+          const rejection = textImportSizeRejection(file)
+          if (rejection) {
+            patchEntry(localId, { stage: 'error', error: rejection })
+            continue
+          }
         }
         contentHashOf(file)
           .then((hash) => processEntry({ ...entry, hash }))

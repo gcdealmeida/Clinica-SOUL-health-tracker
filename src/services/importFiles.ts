@@ -22,6 +22,29 @@ const BACKEND = {
 /** Teto de caracteres por chunk de TEXTO (cada chunk vira uma "página"). */
 const MAX_CHUNK_CHARS = 3000
 
+/**
+ * Teto de tamanho para importação de TEXTO (CSV/TXT/DOCX/XLSX). Estes são lidos
+ * INTEIROS na memória (file.text()/arrayBuffer) e depois enviados em pedaços —
+ * um CSV do Garmin com anos de dados pode passar de 1 GB e travar a aba.
+ * Mensagem própria em pt-BR, nada a ver com o limite do export.xml da Apple.
+ */
+export const MAX_TEXT_IMPORT_BYTES = 150 * 1024 * 1024 // 150 MB
+
+export function textImportSizeRejection(file: File): string | null {
+  if (file.size > MAX_TEXT_IMPORT_BYTES) {
+    const mb = Math.ceil(file.size / (1024 * 1024))
+    const limit = Math.round(MAX_TEXT_IMPORT_BYTES / (1024 * 1024))
+    return (
+      `O arquivo tem ${mb.toLocaleString('pt-BR')} MB e o limite para importação de CSV/TXT/planilha é ${limit} MB. ` +
+      'Exporte um período menor de dados no app de origem (ou divida o arquivo) e tente novamente.'
+    )
+  }
+  if (file.size === 0) {
+    return 'O arquivo está vazio (0 bytes). Exporte novamente no app de origem.'
+  }
+  return null
+}
+
 /** Teto aproximado de caracteres JSON por pedaço enviado (~700KB de corpo). */
 const MAX_CHUNK_BODY_CHARS = 700_000
 

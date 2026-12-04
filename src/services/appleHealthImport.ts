@@ -23,8 +23,13 @@ import pb from '@/lib/pocketbase/client'
 
 const BACKEND_IMPORT = '/backend/v1/health/apple/import'
 
-/** Tamanho máximo aceito (export.xml costuma ficar entre 10 MB e 2 GB). */
-export const MAX_APPLE_EXPORT_BYTES = 250 * 1024 * 1024 // 250 MB
+/**
+ * Tamanho máximo aceito (export.xml completo costuma ficar entre 10 MB e 2 GB).
+ * A leitura é EM STREAMING (File.slice + Blob.text, 5 MB por vez) — o arquivo
+ * NUNCA é carregado inteiro na memória, então o teto protege apenas contra
+ * abusos absurdos; 250 MB recusava export.xml reais de quem usa o Saúde há anos.
+ */
+export const MAX_APPLE_EXPORT_BYTES = 2 * 1024 * 1024 * 1024 // 2 GB
 
 /** Tamanho do bloco de leitura em streaming (5 MB). */
 const SLICE_SIZE = 5 * 1024 * 1024
@@ -86,9 +91,15 @@ const UNIT_BY_CATEGORY: Record<AppleImportCategory, string> = {
   hrv: 'ms',
 }
 
-/** Detecta se o arquivo é candidato a export do Apple Saúde (xml ou zip). */
+/**
+ * Detecta se o arquivo é candidato a export do Apple Saúde (xml ou zip).
+ * CSV fica FORA de propósito: o Garmin Connect também nomeia os exports
+ * "export_*.csv" — se cair aqui, o CSV iria para o fluxo Apple e viria o erro
+ * "nenhum dado de saúde reconhecido". CSV segue o fluxo de importação comum.
+ */
 export function looksLikeAppleHealthExport(file: File): boolean {
   const n = file.name.toLowerCase()
+  if (n.endsWith('.csv')) return false
   return n.endsWith('.xml') || n.endsWith('.zip') || n.startsWith('export')
 }
 
@@ -109,10 +120,13 @@ export function appleExportRejection(file: File): string | null {
     return 'O arquivo XML está vazio (0 bytes). Exporte novamente em Saúde → compartilhar dados de saúde.'
   }
   if (file.size > MAX_APPLE_EXPORT_BYTES) {
+    // teto com Math.ceil: um arquivo de 250,4 MB não pode aparecer como "250 MB"
+    // abaixo de um limite de "250 MB" — o número exibido tem que explicar a recusa.
     const mb = Math.round(MAX_APPLE_EXPORT_BYTES / (1024 * 1024))
+    const fileMb = Math.ceil(file.size / (1024 * 1024))
     return (
-      `O arquivo tem ${(file.size / (1024 * 1024)).toFixed(0)} MB e o limite para importação é ${mb} MB. ` +
-      'Exporte um período menor de dados no app Saúde (ou divida o arquivo) e tente novamente.'
+      `O arquivo tem ${fileMb.toLocaleString('pt-BR')} MB e o limite para importação é ${mb.toLocaleString('pt-BR')} MB (2 GB). ` +
+      'Exporte um período menor de dados no app Saúde (Saúde → compartilhar → escolher período) e tente novamente.'
     )
   }
   return null
