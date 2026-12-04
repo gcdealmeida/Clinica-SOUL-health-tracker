@@ -100,8 +100,9 @@ export function PendenciesSection({ refreshKey = 0, className }: Props) {
   const [dates, setDates] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
 
+  // Busca no mount também: o card precisa da contagem real ao abrir a página,
+  // não só quando o dialog já está aberto ou após uma importação.
   useEffect(() => {
-    if (!open && refreshKey === 0) return
     let cancelled = false
     setLoading(true)
     fetchImportPendencies()
