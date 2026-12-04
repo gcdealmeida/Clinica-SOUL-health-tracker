@@ -99,9 +99,18 @@ export function PendenciesSection({ refreshKey = 0, className }: Props) {
   const [choices, setChoices] = useState<Record<string, string>>({})
   const [dates, setDates] = useState<Record<string, string>>({})
   const [saving, setSaving] = useState(false)
+  // Tick disparado quando o usuário limpa importações ("Limpar importações" /
+  // "Limpar TUDO" emitem 'soul:imports-cleared'): força nova busca de pendências.
+  const [clearedTick, setClearedTick] = useState(0)
 
   // Busca no mount também: o card precisa da contagem real ao abrir a página,
   // não só quando o dialog já está aberto ou após uma importação.
+  useEffect(() => {
+    const onCleared = () => setClearedTick((t) => t + 1)
+    window.addEventListener('soul:imports-cleared', onCleared)
+    return () => window.removeEventListener('soul:imports-cleared', onCleared)
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     setLoading(true)
@@ -129,7 +138,7 @@ export function PendenciesSection({ refreshKey = 0, className }: Props) {
     return () => {
       cancelled = true
     }
-  }, [open, refreshKey])
+  }, [open, refreshKey, clearedTick])
 
   const directOne = async (it: ImportPendencyItem) => {
     const category = choices[it.id]
