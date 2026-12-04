@@ -212,6 +212,16 @@ export default function ExamUploadSection() {
     }
   }, [loadExams, trackExam])
 
+  // "Limpar importações" (ClearImportsSection): recarrega a lista para que os
+  // registros type='importacao' apagados saiam imediatamente da tela.
+  useEffect(() => {
+    const onCleared = () => {
+      loadExams(true)
+    }
+    window.addEventListener('soul:imports-cleared', onCleared)
+    return () => window.removeEventListener('soul:imports-cleared', onCleared)
+  }, [loadExams])
+
   const handleAnalyze = async (exam: Exam) => {
     if (!exam.file) {
       toast.error('Este exame não tem arquivo anexado. Exclua e envie o arquivo novamente.')

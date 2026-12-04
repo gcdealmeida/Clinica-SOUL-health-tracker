@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { WEARABLE_SERVICES } from '@/components/menu/wearableServicesData'
 import ExamUploadSection from '@/components/sources/ExamUploadSection'
 import { ImportFilesSection } from '@/components/sources/ImportFilesSection'
+import ClearImportsSection from '@/components/sources/ClearImportsSection'
 
 /**
  * Página Sources (padrão Guava): Devices & Apps com passo a passo de
@@ -49,6 +50,9 @@ export default function SourcesPage() {
 
         {/* Importação inteligente de arquivos (PDF/JPG/PNG/DOCX/XLSX/CSV/TXT) */}
         <ImportFilesSection />
+
+        {/* Limpeza de importações de teste (exames type='importacao' + fila) */}
+        <ClearImportsSection />
 
         {/* Devices & Apps */}
         <Card>

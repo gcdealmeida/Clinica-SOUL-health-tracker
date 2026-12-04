@@ -477,6 +477,18 @@ export function ImportFilesSection() {
     }
   }, [user?.id])
 
+  // "Limpar importações" (ClearImportsSection): limpa a fila retomada do banco
+  // (os exam_imports apagados não devem continuar aparecendo como pendentes).
+  useEffect(() => {
+    const onCleared = () => {
+      pollersRef.current.forEach((p) => p.stop())
+      pollersRef.current.clear()
+      setEntries([])
+    }
+    window.addEventListener('soul:imports-cleared', onCleared)
+    return () => window.removeEventListener('soul:imports-cleared', onCleared)
+  }, [])
+
   const handleDownloadOriginal = async (entry: ImportEntry) => {
     if (!entry.examId) return
     setDownloadingId(entry.localId)

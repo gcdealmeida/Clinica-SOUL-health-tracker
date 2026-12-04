@@ -1,0 +1,138 @@
+import pb from '@/lib/pocketbase/client'
+import { useState, useCallback } from 'react'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Trash2, Loader2, Eraser } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  clearImportsPreview,
+  clearImports as clearImportsExecute,
+  type ClearImportsResult,
+} from '@/services/clearImports'
+
+/**
+ * Cartão "Limpar importações" (Fontes): apaga SOMENTE os registros de
+ * importação do próprio usuário logado — exams com type='importacao' (os
+ * "arquivos" que aparecem na lista após enviar export.xml / CSV) e a fila
+ * exam_imports vinculada, incluindo os content_hash usados na deduplicação
+ * de reenvio. Exames reais (type ≠ 'importacao') nunca são tocados; dados de
+ * outros usuários também não.
+ */
+export default function ClearImportsSection() {
+  const [open, setOpen] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [preview, setPreview] = useState<ClearImportsResult | null>(null)
+
+  const openDialog = useCallback(async () => {
+    setOpen(true)
+    setPreview(null)
+    try {
+      setPreview(await clearImportsPreview())
+    } catch (err) {
+      console.error('Falha na prévia da limpeza:', err)
+      toast.error('Não foi possível verificar suas importações. Tente novamente.')
+      setOpen(false)
+    }
+  }, [])
+
+  const handleClear = useCallback(async () => {
+    setLoading(true)
+    try {
+      const result = await clearImportsExecute()
+      const ex = result?.deleted?.exams ?? 0
+      const im = result?.deleted?.exam_imports ?? 0
+      if (ex === 0 && im === 0) {
+        toast.info('Nada para limpar — você não possui importações registradas.')
+      } else if (result?.failures?.length) {
+        toast.error(
+          `${ex} importação(ões) e ${im} registro(s) da fila apagados, mas ${result.failures.length} falharam. Tente novamente.`,
+        )
+      } else {
+        toast.success(
+          `${ex} importação(ões) e ${im} registro(s) da fila removidos. Agora você pode reenviar os arquivos sem bloqueio de duplicados.`,
+        )
+      }
+      setOpen(false)
+      // Atualiza a lista de exames/arquivos e o estado da fila na mesma página.
+      window.dispatchEvent(new CustomEvent('soul:imports-cleared'))
+    } catch (err: unknown) {
+      console.error('Falha ao limpar importações:', err)
+      toast.error(
+        err instanceof Error ? err.message : 'Erro ao limpar. Tente novamente em instantes.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  const previewExams = preview?.deleted?.exams ?? 0
+  const previewImports = preview?.deleted?.exam_imports ?? 0
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-base flex items-center gap-2">
+          <Eraser className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+          Limpar importações
+        </CardTitle>
+        <CardDescription>
+          Remove apenas os arquivos de importação (Apple Health, Garmin e exames enviados como
+          importação) da sua conta, para você reenviá-los do zero. Seus exames reais, medições e
+          biomarcadores não são afetados.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button variant="outline" size="sm" onClick={openDialog} disabled={loading}>
+          <Trash2 className="h-4 w-4" aria-hidden="true" />
+          Limpar importações
+        </Button>
+      </CardContent>
+
+      <AlertDialog open={open} onOpenChange={(v) => !loading && setOpen(v)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Limpar importações?</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-2 text-sm">
+                <p>
+                  {preview
+                    ? `Serão apagados ${previewExams} importação(ões) e ${previewImports} registro(s) da fila de importação da sua conta.`
+                    : 'Carregando suas importações…'}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Exames reais (como laudos de laboratório) não são apagados — apenas registros
+                  criados ao importar arquivos de saúde. Após a limpeza, os mesmos arquivos poderão
+                  ser reenviados sem aviso de duplicado. Esta ação não pode ser desfeita.
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={loading}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={loading || !preview}
+              onClick={(e) => {
+                e.preventDefault()
+                handleClear()
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
+              {loading ? 'Limpando…' : 'Limpar'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Card>
+  )
+}
