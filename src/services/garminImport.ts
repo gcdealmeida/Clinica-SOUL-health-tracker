@@ -31,6 +31,19 @@ export function looksLikeGarminActivitiesCsv(headerLine: string): boolean {
   return hasDate && hasActivity
 }
 
+/** Cabeçalho do CSV de RESUMO por período (ex.: "Tipo de atividade,Valor" com
+ * linhas "Jan 2026,Corrida,16"): tem coluna de tipo de atividade mas NÃO tem
+ * coluna de data — o valor não mapeia direto para um dia, então vira pendência
+ * de direcionamento em Sources (nunca cai no fluxo de exames/IA). */
+export function looksLikeGarminSummaryCsv(headerLine: string): boolean {
+  const h = headerLine.toLowerCase()
+  const hasDate = /(^|[;,"'])\s*(data|date)\s*($|[;,"'])/.test(h)
+  const hasActivityType =
+    /tipo de atividade|activity type/.test(h) ||
+    /(^|[;,"'])\s*(atividade|activity)\s*($|[;,"'])/.test(h)
+  return hasActivityType && !hasDate
+}
+
 /** Cabeçalho do CSV de BEM-ESTAR (linha é um dia): Passos/FC repouso/HRV... */
 export function looksLikeGarminWellnessCsv(headerLine: string): boolean {
   const h = headerLine.toLowerCase()
@@ -48,7 +61,12 @@ export async function looksLikeGarminCsv(file: File): Promise<boolean> {
   if (!file.name.toLowerCase().endsWith('.csv')) return false
   const head = await file.slice(0, 64 * 1024).text()
   const firstLines = head.split(/\r?\n/).slice(0, 5)
-  return firstLines.some((l) => looksLikeGarminActivitiesCsv(l) || looksLikeGarminWellnessCsv(l))
+  return firstLines.some(
+    (l) =>
+      looksLikeGarminActivitiesCsv(l) ||
+      looksLikeGarminWellnessCsv(l) ||
+      looksLikeGarminSummaryCsv(l),
+  )
 }
 
 /** Limite do CSV lido inteiro na memória (o textImportSizeRejection geral é 150MB). */
@@ -119,6 +137,63 @@ function dateToDay(raw: string): string | null {
   return null
 }
 
+/** "Jan 2026" | "Janeiro/2026" | "2026-01" → primeiro dia do mês ("2026-01-01"). */
+const MONTH_START: Record<string, string> = {
+  jan: '01',
+  january: '01',
+  janeiro: '01',
+  fev: '02',
+  february: '02',
+  fevereiro: '02',
+  mar: '03',
+  march: '03',
+  marco: '03',
+  março: '03',
+  abr: '04',
+  april: '04',
+  abril: '04',
+  mai: '05',
+  may: '05',
+  maio: '05',
+  jun: '06',
+  june: '06',
+  junho: '06',
+  jul: '07',
+  july: '07',
+  julho: '07',
+  ago: '08',
+  aug: '08',
+  august: '08',
+  agosto: '08',
+  set: '09',
+  sep: '09',
+  september: '09',
+  setembro: '09',
+  out: '10',
+  oct: '10',
+  october: '10',
+  outubro: '10',
+  nov: '11',
+  november: '11',
+  novembro: '11',
+  dez: '12',
+  dec: '12',
+  december: '12',
+  dezembro: '12',
+}
+
+export function periodStartDay(period: string): string {
+  const s = (period || '').trim()
+  let m = /([A-Za-zÀ-ú]+)[\s/.-]+(\d{4})/.exec(s)
+  if (m) {
+    const mo = MONTH_START[m[1].toLowerCase()]
+    if (mo) return `${m[2]}-${mo}-01`
+  }
+  m = /^(\d{4})[-/](\d{1,2})$/.exec(s)
+  if (m) return `${m[1]}-${String(m[2]).padStart(2, '0')}-01`
+  return ''
+}
+
 interface Acc {
   sum: number
   count: number
@@ -151,6 +226,18 @@ const RANGES: Record<string, [number, number]> = {
   temperatura: [30, 45],
 }
 
+/** Valor extraído de um CSV sem destino conhecido — vira pendência de
+ * direcionamento em Sources (o usuário escolhe a categoria de destino). */
+export interface GarminUnmappedItem {
+  id: string
+  filename: string
+  activity: string
+  period: string
+  value: number
+  raw: string
+  defaultDate: string
+}
+
 export interface GarminImportResult {
   ok: boolean
   created: number
@@ -158,6 +245,7 @@ export interface GarminImportResult {
   per_category: Record<string, number>
   rows: number
   days: number
+  unmapped: GarminUnmappedItem[]
 }
 
 /** Lê o CSV inteiro, agrega por (categoria, dia) e envia ao backend. */
@@ -171,6 +259,7 @@ export async function parseAndUploadGarminCsv(
   // Cabeçalho: primeira linha com colunas reconhecíveis de um dos dois tipos.
   let headerIdx = -1
   let isActivities = false
+  let isSummary = false
   for (let i = 0; i < Math.min(lines.length, 10); i++) {
     if (looksLikeGarminActivitiesCsv(lines[i])) {
       headerIdx = i
@@ -179,6 +268,11 @@ export async function parseAndUploadGarminCsv(
     }
     if (looksLikeGarminWellnessCsv(lines[i])) {
       headerIdx = i
+      break
+    }
+    if (looksLikeGarminSummaryCsv(lines[i])) {
+      headerIdx = i
+      isSummary = true
       break
     }
   }
@@ -201,6 +295,7 @@ export async function parseAndUploadGarminCsv(
   const avgs = new Map<string, Acc>()
   let rows = 0
   let parsed = 0
+  const unmapped: GarminUnmappedItem[] = []
 
   // Seta (categoria, unidade, é-média) para cada coluna reconhecida.
   const COL_MAP: Array<[RegExp, string, string, boolean]> = [
@@ -229,7 +324,33 @@ export async function parseAndUploadGarminCsv(
     parsed++
   }
 
-  if (isActivities) {
+  if (isSummary) {
+    // Resumo por período (ex.: "Jan 2026,Corrida,16"): sem coluna de data —
+    // cada linha vira pendência de direcionamento (destino escolhido em Sources).
+    const colAct = findCol(/tipo de atividade|activity type/, /atividade|activity/)
+    const colPeriod = headers.findIndex((h) => /m[eê]s|month|per[ií]odo|period/i.test(h))
+    for (let i = headerIdx + 1; i < lines.length; i++) {
+      const cols = splitCsvLine(lines[i])
+      if (cols.length < 2) continue
+      const activity = (colAct >= 0 ? cols[colAct] : '') || ''
+      const period = (colPeriod >= 0 ? cols[colPeriod] : '') || ''
+      const rawVal = cols.find(
+        (c, ix) => ix !== colAct && ix !== colPeriod && c && isFinite(numPt(c)),
+      )
+      const value = numPt(rawVal || '')
+      if (!isFinite(value)) continue
+      rows++
+      unmapped.push({
+        id: `um-${i}-${Math.random().toString(36).slice(2, 8)}`,
+        filename: file.name,
+        activity,
+        period,
+        value,
+        raw: lines[i],
+        defaultDate: periodStartDay(period),
+      })
+    }
+  } else if (isActivities) {
     const colTime = findCol(/tempo|duración|duracao|duration/)
     const colDist = findCol(/distância|distancia|distance/)
     const colCal = findCol(/calorias|calories/)
@@ -239,7 +360,23 @@ export async function parseAndUploadGarminCsv(
       const cols = splitCsvLine(lines[i])
       if (cols.length < 2) continue
       const day = colDate >= 0 ? dateToDay(cols[colDate]) : null
-      if (!day) continue
+      if (!day) {
+        // Linha de treino sem data interpretável: pendência de direcionamento.
+        const rawVal = cols.find((c, ix) => ix !== colDate && c && isFinite(numPt(c)))
+        if (rawVal) {
+          const colAct = headers.findIndex((h) => /atividade|activity/i.test(h))
+          unmapped.push({
+            id: `um-${i}-${Math.random().toString(36).slice(2, 8)}`,
+            filename: file.name,
+            activity: colAct >= 0 ? cols[colAct] || '' : '',
+            period: cols[colDate >= 0 ? colDate : 0] || '',
+            value: numPt(rawVal),
+            raw: lines[i],
+            defaultDate: '',
+          })
+        }
+        continue
+      }
       rows++
       if (colTime >= 0) addVal('atividade', false, 'min', day, durationToMinutes(cols[colTime]))
       if (colCal >= 0) addVal('calorias', false, 'kcal', day, numPt(cols[colCal]))
@@ -259,7 +396,22 @@ export async function parseAndUploadGarminCsv(
       const cols = splitCsvLine(lines[i])
       if (cols.length < 2) continue
       const day = colDate >= 0 ? dateToDay(cols[colDate]) : null
-      if (!day) continue
+      if (!day) {
+        // Linha de bem-estar sem data interpretável: pendência de direcionamento.
+        const rawVal = cols.find((c, ix) => ix !== colDate && c && isFinite(numPt(c)))
+        if (rawVal) {
+          unmapped.push({
+            id: `um-${i}-${Math.random().toString(36).slice(2, 8)}`,
+            filename: file.name,
+            activity: '',
+            period: cols[colDate >= 0 ? colDate : 0] || '',
+            value: numPt(rawVal),
+            raw: lines[i],
+            defaultDate: '',
+          })
+        }
+        continue
+      }
       rows++
       for (const spec of colSpecs) {
         if (spec.cat === 'atividade') continue // só existe no CSV de atividades
@@ -268,7 +420,7 @@ export async function parseAndUploadGarminCsv(
     }
   }
 
-  if (parsed === 0) {
+  if (parsed === 0 && unmapped.length === 0) {
     throw new Error(
       'O CSV foi lido, mas nenhuma linha com valores reconhecíveis pôde ser usada. Verifique se é um relatório do Garmin Connect (Passos, FC em repouso, HRV, Saturação, Sono, Estresse, Calorias, Distância, Tempo...).',
     )
@@ -323,8 +475,11 @@ export async function parseAndUploadGarminCsv(
   pushAgg(avgs)
   entries.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 
-  onProgress?.(`Enviando ${entries.length} resumos diários do Garmin...`)
-  const res = await uploadAppleHealthEntries(entries, undefined, 'garmin_csv')
+  let res = { created: 0, updated: 0, per_category: {} as Record<string, number> }
+  if (entries.length > 0) {
+    onProgress?.(`Enviando ${entries.length} resumos diários do Garmin...`)
+    res = await uploadAppleHealthEntries(entries, undefined, 'garmin_csv')
+  }
   return {
     ok: true,
     created: res.created,
@@ -332,5 +487,6 @@ export async function parseAndUploadGarminCsv(
     per_category: res.per_category,
     rows,
     days: entries.length,
+    unmapped,
   }
 }
