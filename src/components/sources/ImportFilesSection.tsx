@@ -22,7 +22,14 @@ import type { ImportKind } from '@/services/importFiles'
 import { ImportReviewPanel } from '@/components/sources/ImportReviewPanel'
 import { Exam } from '@/types'
 import {
+  appleExportRejection,
+  looksLikeAppleHealthExport,
+  parseAppleHealthExport,
+  uploadAppleHealthEntries,
+} from '@/services/appleHealthImport'
+import {
   CloudUpload,
+  HeartPulse as AppleHeartPulse,
   FileSpreadsheet,
   FileText,
   Image as ImageIcon,
@@ -118,7 +125,7 @@ function iconFor(kind: ImportKind) {
   if (kind === 'pdf') return FileText
   if (kind === 'image') return ImageIcon
   if (kind === 'docx' || kind === 'xlsx' || kind === 'csv') return FileSpreadsheet
-  if (kind === 'txt') return FileText
+  if (kind === 'txt' || kind === 'xml') return FileText
   return FileIcon
 }
 
@@ -254,13 +261,82 @@ export function ImportFilesSection() {
     [patchEntry, trackExam],
   )
 
+  /**
+   * Fluxo dedicado do export do Apple Saúde: o XML é lido em STREAMING no
+   * navegador (agregado por categoria/dia) e enviado por lotes ao hook
+   * apple_health_import.js. Não cria exame nem passa pela IA.
+   */
+  const processAppleEntry = useCallback(
+    async (localId: string, file: File) => {
+      try {
+        const rejection = appleExportRejection(file)
+        if (rejection) {
+          patchEntry(localId, { stage: 'error', error: rejection })
+          return
+        }
+        patchEntry(localId, { stage: 'reading', progressMsg: 'Lendo export.xml do Apple Saúde...' })
+        const parsed = await parseAppleHealthExport(file, (p) => {
+          if (p.totalBytes > 0) {
+            const pct = Math.min(99, Math.round((p.bytesRead / p.totalBytes) * 100))
+            patchEntry(localId, {
+              stage: 'extracting',
+              progressMsg: `Lendo export.xml... ${pct}% (${p.recordsFound} registros)`,
+            })
+          }
+        })
+        if (parsed.entries.length === 0) {
+          patchEntry(localId, {
+            stage: 'error',
+            error:
+              'O XML foi lido, mas nenhum dado de saúde reconhecido (passos, calorias, distância, peso, FC, HRV, SpO2...) foi encontrado nele.',
+          })
+          return
+        }
+        patchEntry(localId, {
+          stage: 'extracting',
+          progressMsg: `Salvando ${parsed.entries.length} dias de dados...`,
+        })
+        const res = await uploadAppleHealthEntries(parsed.entries, (p) => {
+          patchEntry(localId, {
+            stage: 'extracting',
+            progressMsg: `Salvando dados... ${p.uploaded}/${p.daysAggregated} dias`,
+          })
+        })
+        const cats = Object.entries(res.per_category)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(', ')
+        patchEntry(localId, {
+          stage: 'done',
+          progressMsg: `Apple Saúde importado — ${res.created} dias criados, ${res.updated} atualizados${cats ? ` (${cats})` : ''}.`,
+        })
+        toast.success(
+          `Apple Saúde importado: ${res.created} dias criados, ${res.updated} atualizados. Veja em Métricas e Painel.`,
+        )
+      } catch (err: any) {
+        console.error('[ImportFilesSection] import Apple Saúde falhou:', err)
+        patchEntry(localId, {
+          stage: 'error',
+          error:
+            err?.response?.error ||
+            err?.message ||
+            'Não foi possível importar o export do Apple Saúde. Verifique o arquivo e tente novamente.',
+        })
+      }
+    },
+    [patchEntry],
+  )
+
   const addFiles = useCallback(
     (files: File[]) => {
       for (const file of files) {
         const kind = fileKindOf(file)
-        const localId = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+        const localId = `ah-${Date.now()}-${Math.random().toString(36).slice(2)}`
         const entry: ImportEntry = { localId, file, kind, hash: '', stage: 'received' }
         setEntries((prev) => [...prev, entry])
+        if (looksLikeAppleHealthExport(file)) {
+          processAppleEntry(localId, file)
+          continue
+        }
         contentHashOf(file)
           .then((hash) => processEntry({ ...entry, hash }))
           .catch((err) => {
@@ -269,9 +345,8 @@ export function ImportFilesSection() {
           })
       }
     },
-    [processEntry, patchEntry],
+    [processEntry, processAppleEntry, patchEntry],
   )
-
   // ---- Persistência: ao montar, retoma do BANCO os imports em andamento ----
   useEffect(() => {
     let alive = true
@@ -422,8 +497,9 @@ export function ImportFilesSection() {
           Arraste arquivos aqui ou clique para selecionar
         </p>
         <p className="text-[11px] text-muted-foreground mt-1">
-          PDF, JPG, PNG, WebP, DOCX, XLSX, CSV ou TXT — individual ou em lote. A IA extrai os dados
-          e você confirma antes de salvar.
+          PDF, JPG, PNG, WebP, DOCX, XLSX, CSV, TXT ou export.xml do Apple Saúde — individual ou em
+          lote. A IA extrai os dados e você confirma antes de salvar. Do app Saúde do iPhone, abra o
+          ZIP exportado e envie o arquivo export.xml.
         </p>
         <input
           ref={inputRef}

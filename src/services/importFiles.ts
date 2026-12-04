@@ -25,7 +25,7 @@ const MAX_CHUNK_CHARS = 3000
 /** Teto aproximado de caracteres JSON por pedaço enviado (~700KB de corpo). */
 const MAX_CHUNK_BODY_CHARS = 700_000
 
-export type ImportKind = 'pdf' | 'image' | 'docx' | 'xlsx' | 'csv' | 'txt' | 'unknown'
+export type ImportKind = 'pdf' | 'image' | 'docx' | 'xlsx' | 'csv' | 'txt' | 'xml' | 'unknown'
 
 export interface ImportTextChunk {
   /** Rótulo de origem exibido na revisão: aba da planilha, bloco de linhas... */
@@ -72,11 +72,12 @@ export function fileKindOf(file: File): ImportKind {
   if (name.endsWith('.xlsx') || name.endsWith('.xls')) return 'xlsx'
   if (name.endsWith('.csv')) return 'csv'
   if (name.endsWith('.txt')) return 'txt'
+  if (name.endsWith('.xml')) return 'xml'
   return 'unknown'
 }
 
 export const IMPORT_ACCEPT =
-  '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.xls,.csv,.txt,application/pdf,image/*,.docx,.xlsx,.xls,.csv,.txt'
+  '.pdf,.jpg,.jpeg,.png,.webp,.docx,.xlsx,.xls,.csv,.txt,.xml,application/pdf,image/*,.docx,.xlsx,.xls,.csv,.txt'
 
 /**
  * Carrega mammoth (DOCX → HTML/texto) de CDN. Mesmo padrão de
@@ -198,7 +199,21 @@ export async function extractAndEnqueueText(opts: {
   if (opts.kind === 'docx') chunks = await extractDocx(opts.file)
   else if (opts.kind === 'xlsx') chunks = await extractXlsx(opts.file)
   else if (opts.kind === 'csv' || opts.kind === 'txt') chunks = await extractPlainText(opts.file)
-  else throw new Error(`Tipo de arquivo não suportado para extração de texto: ${opts.kind}`)
+  else if (opts.kind === 'xml') {
+    // XML do export do Apple Saúde é processado pelo fluxo dedicado
+    // (appleHealthImport); se chegou aqui, não é um export de saúde válido.
+    throw new Error(
+      'O XML enviado não parece uma exportação do Apple Saúde (export.xml). ' +
+        'Em Saúde, toque em compartilhar → "Exportar todos os dados de saúde", abra o ZIP e envie aqui o arquivo export.xml. ' +
+        'Laudos de exames devem ser PDF ou imagem (JPG/PNG/WebP).',
+    )
+  } else {
+    throw new Error(
+      'Tipo de arquivo não suportado. Formatos aceitos: PDF, JPG, PNG, WebP (laudos/exames), ' +
+        'DOCX, XLSX, CSV, TXT (dados) e export.xml do Apple Saúde. ' +
+        'Se veio de um ZIP do Apple Saúde, envie apenas o arquivo export.xml que está dentro dele.',
+    )
+  }
 
   if (chunks.length === 0) {
     throw new Error('O arquivo não tem texto legível para extrair.')
