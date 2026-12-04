@@ -22,8 +22,8 @@ import {
 /**
  * Cartão "Limpar TUDO (recomeçar do zero)" (Fontes): limpeza COMPLETA do
  * paciente — TODOS os exames (inclusive reais), a fila de importação, TODAS as
- * medições de saúde e TODOS os biomarcadores. Não toca em conta, metas,
- * lembretes, preferências nem check-ins do diário emocional.
+ * medições de saúde, TODOS os biomarcadores e TODOS os check-ins do Diário
+ * Emocional. Não toca em conta, metas, lembretes nem preferências.
  */
 
 const DELETE_LABELS: {
@@ -34,6 +34,7 @@ const DELETE_LABELS: {
   { key: 'exam_imports', label: 'registro(s) da fila de importação' },
   { key: 'health_metrics', label: 'medição(ões) de saúde (todas as categorias)' },
   { key: 'profile_biomarkers', label: 'biomarcador(es) do profile' },
+  { key: 'emotional_logs', label: 'check-in(s) do Diário Emocional' },
 ]
 
 export default function ClearAllDataSection() {
@@ -69,7 +70,9 @@ export default function ClearAllDataSection() {
         toast.success(
           `Tudo limpo: ${d?.exams ?? 0} exame(s), ${d?.exam_imports ?? 0} registro(s) da fila, ${
             d?.health_metrics ?? 0
-          } medição(ões) e ${d?.profile_biomarkers ?? 0} biomarcador(es) apagados. Pronto para recomeçar do zero.`,
+          } medição(ões), ${d?.profile_biomarkers ?? 0} biomarcador(es) e ${
+            d?.emotional_logs ?? 0
+          } check-in(s) do Diário Emocional apagados. Pronto para recomeçar do zero.`,
         )
       }
       setOpen(false)
@@ -108,9 +111,9 @@ export default function ClearAllDataSection() {
         </CardTitle>
         <CardDescription>
           Apaga da sua conta TODOS os exames enviados (inclusive laudos reais), a fila de
-          importação, TODAS as medições de saúde (passos, sono, HRV, calorias etc.) e TODOS os
-          biomarcadores. Sua conta, metas, lembretes, preferências e o diário emocional não são
-          afetados.
+          importação, TODAS as medições de saúde (passos, sono, HRV, calorias etc.), TODOS os
+          biomarcadores e TODOS os check-ins do Diário Emocional. Sua conta, metas, lembretes e
+          preferências não são afetados.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -149,14 +152,14 @@ export default function ClearAllDataSection() {
                       </ul>
                     </div>
                   ) : (
-                    <p>Sua conta já está sem exames, medições e biomarcadores.</p>
+                    <p>Sua conta já está sem exames, medições, biomarcadores e check-ins.</p>
                   )
                 ) : (
                   <p>Carregando o que será apagado…</p>
                 )}
                 <p className="text-xs text-muted-foreground">
-                  Não são afetados: sua conta, metas, lembretes, preferências e check-ins do diário
-                  emocional. Esta ação não pode ser desfeita.
+                  Não são afetados: sua conta, metas, lembretes e preferências. Esta ação não pode
+                  ser desfeita.
                 </p>
               </div>
             </AlertDialogDescription>

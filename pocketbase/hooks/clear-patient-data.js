@@ -6,18 +6,21 @@
 //   - TODOS os exams dele (qualquer type — inclusive exames reais);
 //   - TODOS os exam_imports dele (via campo exam OU content_hash, incl. órfãos);
 //   - TODAS as linhas de health_metrics dele;
-//   - TODOS os profile_biomarkers dele.
+//   - TODOS os profile_biomarkers dele;
+//   - TODOS os check-ins do diário emocional dele (emotional_logs, qualquer type)
+//     — sem eles o Score Emocional continua mostrando dados antigos.
 //
 // NUNCA toca em: a conta/perfil do usuário, metas (health_goals), lembretes
-// (reminders), user_preferences, check-ins do diário emocional (emotional_logs),
-// medicações, refeições e nenhum dado de outro usuário.
+// (reminders), user_preferences, medicações, refeições e nenhum dado de outro
+// usuário.
 //
 // profile_biomarkers tem source_exam → exams: apagar os biomarcadores ANTES dos
 // exams evita conflito de cascade no SQLite. exam_imports.idem (exam → exams).
 //
 // Corpo: { dry_run?: boolean } — dry_run=true só conta por coleção (prévia do
 // diálogo). Resposta: { ok, dry_run, deleted: { exams, exam_imports,
-// health_metrics, profile_biomarkers }, total_deleted, failures, failures_count }.
+// health_metrics, profile_biomarkers, emotional_logs }, total_deleted, failures,
+// failures_count }.
 //
 // JSVM (obrigatório): helpers INLINE no callback do routerAdd — código top-level
 // do arquivo não é visível dentro do callback (pool de VM separado).
@@ -64,6 +67,7 @@ routerAdd(
     const metrics = allOf('health_metrics')
     const biomarkers = allOf('profile_biomarkers')
     const imports = allOf('exam_imports')
+    const emotional = allOf('emotional_logs')
 
     if (dryRun) {
       const deleted = {
@@ -71,9 +75,14 @@ routerAdd(
         exam_imports: imports.length,
         health_metrics: metrics.length,
         profile_biomarkers: biomarkers.length,
+        emotional_logs: emotional.length,
       }
       const total =
-        deleted.exams + deleted.exam_imports + deleted.health_metrics + deleted.profile_biomarkers
+        deleted.exams +
+        deleted.exam_imports +
+        deleted.health_metrics +
+        deleted.profile_biomarkers +
+        deleted.emotional_logs
       console.log(
         'clear-patient-data: DRY RUN usuário ' +
           auth.id +
@@ -84,7 +93,9 @@ routerAdd(
           ', health_metrics ' +
           deleted.health_metrics +
           ', profile_biomarkers ' +
-          deleted.profile_biomarkers,
+          deleted.profile_biomarkers +
+          ', emotional_logs ' +
+          deleted.emotional_logs,
       )
       return e.json(200, {
         ok: true,
@@ -102,6 +113,7 @@ routerAdd(
       exam_imports: 0,
       health_metrics: 0,
       profile_biomarkers: 0,
+      emotional_logs: 0,
     }
     const failures = []
 
@@ -126,8 +138,17 @@ routerAdd(
     for (let i = 0; i < metrics.length; i++) {
       if (del(metrics[i], failures)) deleted.health_metrics++
     }
+
+    // 5. emotional_logs — TODOS os check-ins do diário emocional (qualquer type).
+    for (let i = 0; i < emotional.length; i++) {
+      if (del(emotional[i], failures)) deleted.emotional_logs++
+    }
     const total =
-      deleted.exams + deleted.exam_imports + deleted.health_metrics + deleted.profile_biomarkers
+      deleted.exams +
+      deleted.exam_imports +
+      deleted.health_metrics +
+      deleted.profile_biomarkers +
+      deleted.emotional_logs
     console.log(
       'clear-patient-data: usuário ' +
         auth.id +
@@ -139,6 +160,8 @@ routerAdd(
         deleted.health_metrics +
         ', profile_biomarkers ' +
         deleted.profile_biomarkers +
+        ', emotional_logs ' +
+        deleted.emotional_logs +
         (failures.length > 0 ? ' | falhas: ' + failures.join(' ; ') : ''),
     )
 

@@ -3,12 +3,13 @@ import pb from '@/lib/pocketbase/client'
 /**
  * "Limpar TUDO (recomeçar do zero)" (página Fontes, /sources) — limpeza
  * COMPLETA do paciente logado: TODOS os exams (qualquer type, inclusive
- * exames reais), todos os exam_imports, TODAS as linhas de health_metrics e
- * TODOS os profile_biomarkers dele.
+ * exames reais), todos os exam_imports, TODAS as linhas de health_metrics,
+ * TODOS os profile_biomarkers e TODOS os check-ins do diário emocional
+ * (emotional_logs, qualquer type) dele.
  *
  * Nunca toca em: a conta/perfil do usuário, metas (health_goals), lembretes
- * (reminders), user_preferences/dashboard_metrics, check-ins do diário
- * emocional (emotional_logs) e nenhum dado de outro usuário.
+ * (reminders), user_preferences/dashboard_metrics e nenhum dado de outro
+ * usuário.
  */
 
 export interface ClearPatientDataResult {
@@ -19,6 +20,7 @@ export interface ClearPatientDataResult {
     exam_imports: number
     health_metrics: number
     profile_biomarkers: number
+    emotional_logs: number
   }
   total_deleted: number
   failures: string[]
