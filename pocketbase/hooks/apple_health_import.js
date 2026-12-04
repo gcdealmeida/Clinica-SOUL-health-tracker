@@ -107,16 +107,58 @@ routerAdd(
     const skipped = {}
     let created = 0
     let updated = 0
+    let pending = 0
 
     // Agrupa as entradas válidas por categoria (uma busca por categoria/dia
     // seria O(n) no banco; agrupar reduz a consultas por categoria-dia).
     const byDay = {} // key: category|day -> entry
+    // exam_import do lote (rastreabilidade): o frontend envia import_id.
+    const importId = String(body.import_id || '')
+    let importRec = null
+    if (importId) {
+      try {
+        importRec = $app.findRecordById('exam_imports', importId)
+        if (String(importRec.get('user') || '') !== auth.id) importRec = null
+      } catch (_) {
+        importRec = null
+      }
+    }
     for (let i = 0; i < entries.length; i++) {
       const raw = entries[i] || {}
       const category = String(raw.category || '').trim()
       const day = String(raw.date || '').trim()
       const value = Number(raw.value)
 
+      // SEM DATA: o importador (ex.: resumo mensal do Garmin) traz o valor mas
+      // não o dia — grava como pendência de direcionamento em /sources em vez
+      // de descartar (o painel Sources mostra o card "X valores precisam de
+      // direcionamento" e o usuário escolhe a categoria de destino).
+      if (category && categories[category] && !day) {
+        try {
+          const bio = new Record($app.findCollectionByNameOrId('profile_biomarkers'))
+          bio.set('user', auth.id)
+          bio.set('name', String(raw.name || category))
+          if (importRec) bio.set('source_exam', importRec.get('exam'))
+          bio.set('value', isFinite(value) ? value : null)
+          bio.set('unit', String(raw.unit || categories[category].unit || ''))
+          bio.set('evidence', String(raw.label || raw.evidence || category))
+          bio.set('validation_status', 'pending')
+          bio.set('status', 'otimo')
+          bio.set(
+            'notes',
+            'Valor sem data vindo de importação (' +
+              (body.source === 'garmin_csv' ? 'Garmin Connect (CSV)' : 'Apple Saúde') +
+              ') — aguarda direcionamento em Fontes',
+          )
+          $app.save(bio)
+          pending++
+        } catch (pendErr) {
+          console.log(
+            'apple_health_import: falha ao gravar pendência ' + category + ': ' + pendErr.message,
+          )
+        }
+        continue
+      }
       if (!categories[category]) {
         skipped['__categoria_' + (category || 'vazia')] =
           (skipped['__categoria_' + (category || 'vazia')] || 0) + 1
@@ -137,6 +179,19 @@ routerAdd(
       byDay[category + '|' + day] = { category: category, day: day, value: value }
     }
     if (Object.keys(byDay).length === 0) {
+      // Tudo virou pendência (valores sem data) — é um resultado válido.
+      if (pending > 0) {
+        return e.json(200, {
+          ok: true,
+          created: 0,
+          updated: 0,
+          pending: pending,
+          per_category: {},
+          skipped: skipped,
+          last_sync: '',
+          source: 'apple_health_import',
+        })
+      }
       return e.json(400, {
         error: 'Nenhuma entrada válida no lote (categorias/datas/valores inválidos).',
         code: 'NO_VALID_ENTRIES',
@@ -213,6 +268,43 @@ routerAdd(
       })
     }
 
+    // ---------- contadores do exam_import (rastreabilidade) ----------
+    if (importRec) {
+      try {
+        importRec.set('items_extracted', created + updated + pending)
+        importRec.set('items_approved', created + updated)
+        importRec.set('items_rejected', 0)
+        importRec.set(
+          'status',
+          pending > 0 && created + updated === 0 ? 'awaiting_review' : 'saved',
+        )
+        importRec.set('review_state', pending > 0 ? 'in_progress' : 'approved')
+        importRec.set('error_message', '')
+        $app.save(importRec)
+        // exam pai acompanha o status da importação (aparece em review se
+        // ainda houver pendências de direcionamento).
+        try {
+          const parentExam = $app.findRecordById('exams', importRec.get('exam'))
+          parentExam.set(
+            'analysis_status',
+            pending > 0 && created + updated === 0 ? 'awaiting_review' : 'completed',
+          )
+          parentExam.set(
+            'summary_results',
+            JSON.stringify({
+              source: 'garmin_csv',
+              pending: pending,
+              created: created,
+              updated: updated,
+            }),
+          )
+          $app.save(parentExam)
+        } catch (_) {}
+      } catch (impErr) {
+        console.log('apple_health_import: falha ao atualizar exam_import: ' + impErr.message)
+      }
+    }
+
     // ---------- last_sync no user_preferences ----------
     const lastSync = localNowDateTime()
     try {
@@ -260,6 +352,7 @@ routerAdd(
       ok: true,
       created: created,
       updated: updated,
+      pending: pending,
       per_category: perCategory,
       skipped: skipped,
       last_sync: lastSync,
