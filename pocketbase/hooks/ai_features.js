@@ -576,6 +576,11 @@ routerAdd(
       //  - 'object-high': {image_url:{url, detail:'high'}} (formato atual)
       //  - 'object':      {image_url:{url}} — sem detail (alguns modelos rejeitam o campo)
       //  - 'string-url':  image_url como string pura (formato antigo do OpenAI Vision)
+      // O gateway Skip AI só aceita os ALIASES 'reasoning' e 'fast' — um alias
+      // inexistente (ex.: 'vision') falha sempre com 400 model_not_supported,
+      // que não é transitório: mantê-lo na cascata só atrasa e polui o erro
+      // final exibido ao cliente. O modelo por trás de 'reasoning' tem suporte
+      // multimodal; 'fast' (gpt-oss-120b) entra como fallback textual.
       // Com FOTO, começa pelo alias "reasoning": o modelo atrás do alias "fast"
       // (gpt-oss-120b) não recebe a parte multimodal (responde sempre
       // {"error":"NO_IMAGE_RECEIVED"}), então só entra ao final como última
@@ -598,8 +603,6 @@ routerAdd(
           { model: 'reasoning', variant: 'string-url' },
           { model: 'fast', variant: 'object' },
           { model: 'fast', variant: 'string-url' },
-          { model: 'vision', variant: 'object' },
-          { model: 'vision', variant: 'string-url' },
         ]
         let parsed = null
         let raw = ''
@@ -1274,15 +1277,16 @@ routerAdd(
       return parts
     }
 
-    // Cascata de modelos (reasoning -> fast -> vision) com diferentes formatos de mensagem
+    // Cascata de modelos (reasoning -> fast) com diferentes formatos de mensagem.
+    // O gateway Skip AI só aceita os ALIASES 'reasoning' e 'fast' — 'vision'
+    // não existe e falha sempre com 400 model_not_supported (não transitório):
+    // removido da cascata para não atrasar e não poluir o erro final.
     const attempts = [
       { model: 'reasoning', variant: 'object-high' },
       { model: 'reasoning', variant: 'object' },
       { model: 'reasoning', variant: 'string-url' },
       { model: 'fast', variant: 'object' },
       { model: 'fast', variant: 'string-url' },
-      { model: 'vision', variant: 'object' },
-      { model: 'vision', variant: 'string-url' },
     ]
 
     let parsed = null
@@ -1316,6 +1320,15 @@ routerAdd(
             raw.slice(0, 200),
         )
         parsed = extractJsonBlock(raw)
+        if (!parsed) {
+          // Diagnóstico: resposta 200 mas não-JSON — loga o início do cru.
+          console.log(
+            'analyze-exam: resposta não-JSON de ' +
+              modelUsed +
+              ' — início do cru: ' +
+              raw.slice(0, 200),
+          )
+        }
 
         if (parsed && parsed.error && String(parsed.error).indexOf('NO_IMAGE_RECEIVED') !== -1) {
           parsed = null

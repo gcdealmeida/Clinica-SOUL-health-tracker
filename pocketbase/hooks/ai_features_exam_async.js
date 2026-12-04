@@ -191,12 +191,14 @@ routerAdd(
   $apis.requireAuth(),
 )
 
-// Runner: a cada minuto processa até 2 lotes de até MAX_PAGES páginas por
+// Runner: a cada minuto processa até 4 lotes de até MAX_PAGES páginas por
 // exame em análise (novos primeiro). Só começa quando TODOS os pedaços do
-// cliente chegaram (pages.length >= total_pages).
+// cliente chegaram (pages.length >= total_pages). 4 lotes/tick (20 páginas)
+// encurta laudos longos — um hemograma de 16 páginas sai em ~2 ticks em vez
+// de 4 — sem alterar o tamanho do lote enviado à IA (MAX_PAGES segue 5).
 cronAdd('examAnalysisRunner', '* * * * *', () => {
   const MAX_PAGES = 5
-  const MAX_BATCHES_PER_TICK = 2
+  const MAX_BATCHES_PER_TICK = 4
   const STALE_MS = 20 * 60 * 1000
   const EMPTY_STALE_MS = 2 * 60 * 1000
 
@@ -511,12 +513,10 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
         'É PROIBIDO: 1) Alterar valores: não arredondar, não converter unidades, não trocar vírgula por ponto, não remover nem acrescentar zeros. Se está "5,40", escreva "5,40". 2) Calcular ou deduzir: não calcular IMC, LDL, relações, idade, TFG ou qualquer valor que não esteja impresso. 3) Completar lacunas: se a informação não existe no documento, escreva "NÃO CONSTA". Nunca invente, estime ou presuma. 4) Corrigir o documento: se houver erro de digitação no laudo, transcreva com o erro. 5) Interpretar: não classifique como normal/alterado, não comente, não resuma laudos, não dê orientações. 6) Padronizar nomes: use o nome do exame exatamente como impresso, sem traduzir nem abreviar. 7) Misturar linhas: cada valor fica ligado ao analito, unidade e referência da MESMA linha do documento.\n\n' +
         'COMO LER: Leia TODAS as páginas, inclusive cabeçalhos, rodapés, observações, notas de método e páginas de continuação. Em tabelas, leia linha por linha e confira o alinhamento das colunas (exame → resultado → unidade → referência). Transcreva sinais e palavras junto com o valor: <, >, ≤, ≥, "inferior a", "reagente", "não reagente", "negativo", "positivo", "ausente", "traços". Sinalizações impressas (*, H, L, ALTO, BAIXO) vão na coluna "Sinal", como aparecem. Valores de referência: copie o texto completo, inclusive faixas por sexo, idade ou fase. Resultados anteriores impressos no laudo (histórico) vão na coluna "Anteriores", nunca no lugar do resultado atual. Laudos descritivos (ultrassom, raio-X, ressonância, tomografia, ECG, densitometria, ecocardiograma, anatomopatológico): transcreva o texto INTEGRAL de cada seção (técnica, relatório, conclusão), sem resumir; as medidas citadas também entram na tabela de resultados. Se houver vários exames, pedidos ou datas de coleta, separe-os.\n\n' +
         'QUANDO NÃO CONSEGUIR LER: se algum trecho estiver ilegível, cortado, borrado ou ambíguo, NÃO adivinhe. Escreva "ILEGÍVEL" no valor e registre na seção "Trechos ilegíveis", com a página e o que se vê, usando "?" no caractere duvidoso (ex.: "1?,5").\n\n' +
-        'FORMATO DA RESPOSTA (sempre este, sem texto antes ou depois):\n' +
-        '## 1. Identificação — Paciente | Data de nascimento | Idade | Sexo | Médico solicitante | Convênio; Laboratório/Clínica | Unidade | Responsável técnico; Total de páginas lidas: X\n' +
-        '## 2. Resultados — uma tabela por exame, título "Exame: [nome como impresso] — Coleta: [data] — Liberação: [data] — Material: [ ] — Método: [ ]", colunas: | Analito (como impresso) | Resultado | Unidade | Valor de referência | Sinal | Anteriores | Pág. | Trecho original |\n' +
-        '## 3. Laudos descritivos — nome do exame, data, página e o texto integral, exatamente como está.\n' +
-        '## 4. Trechos ilegíveis ou duvidosos — lista com página e descrição; se não houver, "Nenhum".\n' +
-        '## 5. Conferência final — declare: todas as páginas foram lidas? (sim/não, quantas); algum exame, linha ou observação ficou de fora?; algum valor foi calculado, convertido, arredondado ou presumido? (deve ser NÃO).\n\n'
+        'FORMATO DA RESPOSTA: responda EXCLUSIVAMENTE com o JSON válido do formato "FORMATO JSON" especificado no final deste prompt — SEM texto antes ou depois, SEM markdown, SEM tabelas ou tópicos fora do JSON. ' +
+        'As seções 1 (Identificação), 2 (Resultados), 3 (Laudos descritivos), 4 (Trechos ilegíveis) e 5 (Conferência final) descrevem O QUE transcrever e vão TODAS como campos desse JSON: ' +
+        'identificação nos campos de topo, resultados em "exames[].resultados[]", laudos descritivos em "laudos_textuais[]" (texto integral em "texto_integral", sem resumir) e trechos ilegíveis em "itens_ilegiveis[]". ' +
+        'A conferência final (todas as páginas foram lidas? algum valor foi calculado, convertido ou presumido? — deve ser NÃO) guia sua leitura antes de emitir o JSON; ela NÃO vira texto de resposta.\n\n'
       const JSON_SPEC =
         'FORMATO JSON (equivalente ao comando /json — responda ESTRITAMENTE neste JSON válido, sem texto antes ou depois; TODOS os valores como TEXTO entre aspas, idênticos ao que está impresso, sem converter para número):\n' +
         '{\n' +
@@ -599,14 +599,16 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
         }
         return parts
       }
+      // Cascata sem o alias 'vision': o gateway Skip AI só aceita 'reasoning' e
+      // 'fast' — 'vision' falha sempre com 400 model_not_supported (não é
+      // transitório) e, como lastErrDetail guarda o ÚLTIMO erro, era justamente
+      // a tentativa inexistente que aparecia na mensagem final do cliente.
       const attempts = [
         { model: 'reasoning', variant: 'object-high' },
         { model: 'reasoning', variant: 'object' },
         { model: 'reasoning', variant: 'string-url' },
         { model: 'fast', variant: 'object' },
         { model: 'fast', variant: 'string-url' },
-        { model: 'vision', variant: 'object' },
-        { model: 'vision', variant: 'string-url' },
       ]
 
       let parsed = null
@@ -635,6 +637,18 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
               ' chars)',
           )
           parsed = extractJsonBlock(raw)
+          if (!parsed) {
+            // Diagnóstico: o modelo respondeu (200) mas a resposta não é JSON
+            // utilizável — loga o início do cru para não ficar um mistério.
+            console.log(
+              'examAnalysisRunner: resposta não-JSON de ' +
+                attempt.model +
+                '/' +
+                attempt.variant +
+                ' — início do cru: ' +
+                raw.slice(0, 200),
+            )
+          }
           if (parsed && parsed.error && String(parsed.error).indexOf('NO_IMAGE_RECEIVED') !== -1) {
             parsed = null
             continue
