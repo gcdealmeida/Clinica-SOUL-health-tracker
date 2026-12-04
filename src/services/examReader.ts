@@ -159,7 +159,19 @@ async function loadPdfData(fileUrlOrFile: string | File): Promise<Uint8Array> {
       'Não foi possível baixar o arquivo do exame do servidor. Verifique a conexão e tente novamente.',
     )
   }
-  if (!res.ok) throw new Error(`Falha ao baixar o PDF do exame (${res.status}).`)
+  if (!res.ok) {
+    if (res.status === 404) {
+      throw new Error(
+        'O arquivo deste exame não foi encontrado no armazenamento do servidor. Use "Reenviar arquivo" para anexá-lo novamente.',
+      )
+    }
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(
+        'Sua sessão expirou ou você não tem acesso a este arquivo. Faça login novamente e tente de novo.',
+      )
+    }
+    throw new Error(`Falha ao baixar o PDF do exame (${res.status}).`)
+  }
   return new Uint8Array(await res.arrayBuffer())
 }
 

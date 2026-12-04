@@ -76,6 +76,52 @@ function downloadFileName(exam: Exam): string {
   return ext ? `${base}.${ext}` : base
 }
 
+/** Erro de negócio: o registro tem campo file, mas o arquivo NÃO existe mais no
+ *  armazenamento do servidor (ex.: perdido em reprocessamento/limpeza). */
+class ExamFileMissingError extends Error {
+  constructor() {
+    super(
+      'O arquivo deste exame não foi encontrado no armazenamento do servidor (ele pode ter sido perdido em um reprocessamento). Use "Reenviar arquivo" para anexá-lo novamente.',
+    )
+    this.name = 'ExamFileMissingError'
+  }
+}
+
+/** Erro de acesso: sessão expirada ou sem permissão para o arquivo. */
+class ExamFileAccessError extends Error {
+  constructor() {
+    super(
+      'Sua sessão expirou ou você não tem acesso a este arquivo. Faça login novamente e tente de novo.',
+    )
+    this.name = 'ExamFileAccessError'
+  }
+}
+
+/**
+ * Busca o arquivo do exame no servidor com token de sessão e devolve o blob.
+ * Classifica a falha em vez de engolir tudo num erro genérico de rede:
+ * - 404 → arquivo ausente no armazenamento (ExamFileMissingError);
+ * - 401/403 → sessão/permissão (ExamFileAccessError);
+ * - falha de conexão/HTTP → erro legível com o motivo.
+ */
+async function fetchExamFileBlob(fileUrl: string): Promise<Blob> {
+  const withToken = await medicalService.withExamFileToken(fileUrl)
+  let res: Response
+  try {
+    res = await fetch(withToken, { credentials: 'include' })
+  } catch {
+    throw new Error(
+      'Não foi possível conectar ao servidor para baixar o arquivo. Verifique a conexão e tente novamente.',
+    )
+  }
+  if (!res.ok) {
+    if (res.status === 404) throw new ExamFileMissingError()
+    if (res.status === 401 || res.status === 403) throw new ExamFileAccessError()
+    throw new Error(`O servidor respondeu com erro ${res.status} ao buscar o arquivo do exame.`)
+  }
+  return res.blob()
+}
+
 export default function ExamUploadSection() {
   const [exams, setExams] = useState<Exam[]>([])
   const [loading, setLoading] = useState(true)
@@ -334,10 +380,7 @@ export default function ExamUploadSection() {
     // para o blob depois que o arquivo chega.
     const win = window.open('', '_blank')
     try {
-      const fileUrl = await medicalService.withExamFileToken(exam.file)
-      const res = await fetch(fileUrl, { credentials: 'include' })
-      if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      const blob = await res.blob()
+      const blob = await fetchExamFileBlob(exam.file)
       const url = URL.createObjectURL(blob)
       if (win) win.location.href = url
       else window.open(url, '_blank')
@@ -345,7 +388,13 @@ export default function ExamUploadSection() {
     } catch (err) {
       win?.close()
       console.error('[ExamUploadSection] visualização do exame falhou:', err)
-      toast.error('Não foi possível abrir o arquivo do exame. Tente baixar o arquivo.')
+      const msg = err instanceof Error ? err.message : ''
+      if (err instanceof ExamFileMissingError) {
+        // Mesma oferta de reenvio do download: mensagem explica o arquivo ausente
+        // e o botão "Reenviar arquivo" aparece no card.
+        setExamError((prev) => ({ ...prev, [exam.id]: msg }))
+      }
+      toast.error(msg || 'Não foi possível abrir o arquivo do exame. Tente baixar o arquivo.')
     }
   }
 
@@ -358,19 +407,15 @@ export default function ExamUploadSection() {
     }
     setDownloadingId(exam.id)
     try {
-      const fetchBlob = async (): Promise<Blob> => {
-        const fileUrl = await medicalService.withExamFileToken(exam.file!)
-        const res = await fetch(fileUrl, { credentials: 'include' })
-        if (!res.ok) throw new Error(`HTTP ${res.status}`)
-        return res.blob()
-      }
       let blob: Blob
       try {
-        blob = await fetchBlob()
+        blob = await fetchExamFileBlob(exam.file)
       } catch (firstErr) {
+        // Arquivo ausente no armazenamento não melhora com retry — falha direto.
+        if (firstErr instanceof ExamFileMissingError) throw firstErr
         // 1 retry em falha de rede/status transitório.
         console.warn('[ExamUploadSection] download falhou, tentando novamente...', firstErr)
-        blob = await fetchBlob()
+        blob = await fetchExamFileBlob(exam.file)
       }
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -383,9 +428,13 @@ export default function ExamUploadSection() {
       toast.success('Download concluído.')
     } catch (err) {
       console.error('[ExamUploadSection] download do exame falhou:', err)
-      toast.error(
-        'Não foi possível baixar o arquivo do exame do servidor. Verifique a conexão e tente novamente.',
-      )
+      const msg = err instanceof Error ? err.message : ''
+      if (err instanceof ExamFileMissingError) {
+        // Marca o erro no card: a mensagem explica o arquivo ausente E o botão
+        // "Reenviar arquivo" aparece (condição errorMsg || !exam.file).
+        setExamError((prev) => ({ ...prev, [exam.id]: msg }))
+      }
+      toast.error(msg || 'Não foi possível baixar o arquivo do exame. Tente novamente.')
     } finally {
       setDownloadingId(null)
     }
