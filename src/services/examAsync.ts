@@ -30,6 +30,11 @@ const MAX_CHUNK_CHARS = 700_000
  * resolução seguinte e reenvia do zero.
  */
 const ASYNC_LADDER: Array<{ width: number; quality: number }> = [
+  // v0.0.171: degrau inicial 1536px — colunas pequenas do hemograma (VCM, HCM)
+  // ficavam ilegíveis a 1024px. 1536px mantém cada página bem abaixo do teto de
+  // ~700KB por pedaço (MAX_CHUNK_CHARS) e o degrau seguinte da escada continua
+  // cobrindo recusas de payload do ingress/gateway.
+  { width: 1536, quality: 0.8 },
   { width: 1024, quality: 0.75 },
   { width: 768, quality: 0.7 },
   { width: 512, quality: 0.6 },

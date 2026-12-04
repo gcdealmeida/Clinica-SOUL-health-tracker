@@ -293,10 +293,15 @@ function normalizeAnalyzeResponse(raw: any): ExamAnalysisResponse {
  * Escada de resolução: cada tentativa reduz a largura alvo (e a qualidade).
  * v0.0.61: o gateway de IA e o ingress do Skip Cloud rejeitam payloads grandes
  * (413 "Request body is too large" / "Failed to fetch" sem resposta), então a
- * escada começa conservadora — 1 página por requisição, JPEG q0.75 — e cada
- * requisição fica bem abaixo de ~1.2MB de corpo.
+ * escada começa em 1536px (v0.0.171), 1 página por requisição, JPEG q0.8 — e
+ * cada requisição fica bem abaixo de ~1.2MB de corpo.
  */
 const RESOLUTION_LADDER: Array<{ width: number; quality: number; maxPagesPerBatch: number }> = [
+  // v0.0.171: degrau inicial 1536px — colunas pequenas do hemograma (VCM, HCM)
+  // ficavam ilegíveis a 1024px. O teto por requisição (MAX_BATCH_CHARS) e o
+  // "1 página por requisição" continuam valendo, então o corpo de cada chamada
+  // continua bem abaixo do limite do ingress/gateway.
+  { width: 1536, quality: 0.8, maxPagesPerBatch: 1 },
   { width: 1024, quality: 0.75, maxPagesPerBatch: 1 },
   { width: 768, quality: 0.7, maxPagesPerBatch: 1 },
   { width: 512, quality: 0.6, maxPagesPerBatch: 1 },
@@ -331,7 +336,7 @@ function buildBatches(pages: ExamPage[], maxPages: number): ExamPage[][] {
 
 /**
  * Roda a análise com recuperação adaptativa:
- * 1. Renderiza TODAS as páginas na resolução inicial (1024px, JPEG q0.75).
+ * 1. Renderiza TODAS as páginas na resolução inicial (1536px, JPEG q0.8).
  * 2. Envia em lotes de até maxPagesPerBatch páginas por requisição, com teto
  *    de tamanho de corpo por requisição (buildBatches).
  * 3. Se o gateway/ingress recusar (413/503/400 ou falha de rede "Failed to
@@ -347,7 +352,12 @@ export async function runExamAnalysisWithRetry(opts: {
 }): Promise<ExamAnalysisResponse> {
   const { examId, fileUrlOrFile, title, onProgress } = opts
   onProgress?.('Preparando e renderizando o documento completo...')
-  const masterPages = await prepareExamPagesForAi(fileUrlOrFile, undefined, 1024, 0.75)
+  const masterPages = await prepareExamPagesForAi(
+    fileUrlOrFile,
+    undefined,
+    RESOLUTION_LADDER[0].width,
+    RESOLUTION_LADDER[0].quality,
+  )
   if (masterPages.length === 0) {
     throw new Error('Não foi possível extrair páginas do arquivo para leitura.')
   }

@@ -1229,18 +1229,39 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
         // (ex.: 92 mg/dL) e "Glicose: Normal" da urina; "Hemácias" do
         // hemograma e "Hemácias 0.400 /mL" do sedimento. Gravar pela chave
         // crua do nome sobrescrevia o resultado do SANGUE com o da urina —
-        // perda de dado real e valor sem sentido no painel. Regra: o item
-        // canônico da colisão (valor numérico e/ou de sangue) mantém o nome
-        // impresso e atualiza o histórico; os demais ganham sufixo com o
-        // material/seção de origem.
+        // perda de dado real e valor sem sentido no painel.
+        //
+        // Regra v0.0.171: a chave de dedupe dentro do documento é
+        // normalizeKey(name) + MATERIAL de origem (sangue/urina/outro, o MESMO
+        // sinal que o prompt do transcritor usa — "(Urina)" no analito,
+        // ex.material, nome do exame). Sangue e urina com o mesmo analito são
+        // mantidos como DOIS itens: o de sangue (ou o numérico, quando não dá
+        // para distinguir material) fica com o nome impresso e os demais
+        // ganham sufixo "(Urina)"/"(material)" no nome exibido. A linha
+        // qualitativa da urina NUNCA sobrescreve o valor numérico do sangue.
         const isNumericValue = (v) => {
           const s = String(v == null ? '' : v)
             .trim()
             .replace(/\s+/g, '')
           return /^-?\d{1,3}(?:\.\d{3})*(?:,\d+)?$/.test(s) || /^-?\d+(?:[.,]\d+)?$/.test(s)
         }
-        const looksBlood = (bio) =>
-          /sang|soro|plasma/i.test(String((bio.material || '') + ' ' + (bio.exame || '')))
+        // Material de origem da linha, derivado do MESMO sinal do prompt do
+        // transcritor: "(Urina)" no próprio analito, campo material do exame
+        // ou nome do exame impresso (ex.: "EAS — Urina Tipo I").
+        const materialOf = (bio) => {
+          const hay = normalizeKey(
+            String(bio.name || '') +
+              ' ' +
+              String(bio.material || '') +
+              ' ' +
+              String(bio.exame || ''),
+          )
+          if (/urina|uro\/?u?copia|eas|sedimento/.test(hay)) return 'urina'
+          if (/sangue|soro|plasma|hemograma|hematologia/.test(hay)) return 'sangue'
+          if (/fezes|parasito/.test(hay)) return 'fezes'
+          return 'other'
+        }
+        const materialRank = { sangue: 0, other: 1, urina: 2, fezes: 3 }
         const groupsByAnalito = new Map()
         for (let g = 0; g < progress.biomarkers.length; g++) {
           const gKey = normalizeKey(progress.biomarkers[g].name)
@@ -1248,7 +1269,29 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
           if (!groupsByAnalito.has(gKey)) groupsByAnalito.set(gKey, [])
           groupsByAnalito.get(gKey).push(g)
         }
+        // Vencedor de uma lista de linhas: numérico vence qualitativo; em
+        // empate, o primeiro (ordem do documento).
+        const bestOf = (list) => {
+          let best = list[0]
+          for (let t = 1; t < list.length; t++) {
+            const a = progress.biomarkers[list[t]]
+            const b = progress.biomarkers[best]
+            if ((isNumericValue(a.value) ? 1 : 0) > (isNumericValue(b.value) ? 1 : 0))
+              best = list[t]
+          }
+          return best
+        }
         const collisionLabelOf = new Map() // índice -> rótulo do sufixo "(material)"
+        const materialLabelOf = (mat, bio, ord) => {
+          if (mat === 'urina') return 'Urina'
+          if (mat === 'sangue') return 'Sangue'
+          if (mat === 'fezes') return 'Fezes'
+          return (
+            String((bio && bio.material) || '').trim() ||
+            String((bio && bio.exame) || '').trim() ||
+            'seção ' + (ord + 1)
+          )
+        }
         groupsByAnalito.forEach(function (idxs) {
           if (idxs.length < 2) return
           const firstName = normalizeKey(progress.biomarkers[idxs[0]].name)
@@ -1256,28 +1299,66 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
           const allSame = idxs.every(function (i) {
             return String(progress.biomarkers[i].value || '').trim() === firstVal
           })
-          // Repetições idênticas de linhas ilegíveis também colidem (duas
-          // linhas "ILEGÍVEL" de páginas diferentes não são a mesma linha).
-          if (allSame && firstName !== 'ilegivel') return
-          const scoreOf = function (i) {
-            return (
-              (isNumericValue(progress.biomarkers[i].value) ? 2 : 0) +
-              (looksBlood(progress.biomarkers[i]) ? 1 : 0)
-            )
-          }
-          let best = idxs[0]
-          for (let t = 1; t < idxs.length; t++) {
-            if (scoreOf(idxs[t]) > scoreOf(best)) best = idxs[t]
-          }
+          // Dedupe por (analito, material): materiais distintos coexistem.
+          const byMaterial = new Map()
           for (let t = 0; t < idxs.length; t++) {
-            if (idxs[t] === best) continue
-            const other = progress.biomarkers[idxs[t]]
-            const label =
-              String(other.material || '').trim() ||
-              String(other.exame || '').trim() ||
-              'seção ' + (t + 1)
-            collisionLabelOf.set(idxs[t], label)
+            const mat = materialOf(progress.biomarkers[idxs[t]])
+            if (!byMaterial.has(mat)) byMaterial.set(mat, [])
+            byMaterial.get(mat).push(idxs[t])
           }
+          // Repetições IDÊNTICAS do MESMO material não são colisão (mesma
+          // linha retranscrita em tick reprocessado: sobrescrever com o mesmo
+          // valor é inofensivo). ILEGÍVEL ou materiais distintos precisam de
+          // tratamento.
+          if (allSame && firstName !== 'ilegivel' && byMaterial.size < 2) return
+          if (byMaterial.size >= 2) {
+            // MATERIAIS DISTINTOS com o mesmo analito (o caso do hemograma +
+            // urina Tipo I): TODOS os itens coexistem. EXATAMENTE UM é
+            // canônico — mantém o nome impresso e é o único que pode gravar
+            // sob a chave crua do analito; TODOS os demais ganham sufixo
+            // "(Urina)"/"(Sangue)"/"(material)" e NUNCA sobrescrevem o
+            // canônico (a linha qualitativa da urina não apaga a do sangue).
+            let canonical = -1
+            if (byMaterial.has('sangue')) canonical = bestOf(byMaterial.get('sangue'))
+            if (canonical !== -1 && !isNumericValue(progress.biomarkers[canonical].value)) {
+              // A linha de sangue não é numérica mas outro material tem valor
+              // numérico: o numérico vira canônico (preserva o dado quantitativo).
+              for (let t = 0; t < idxs.length; t++) {
+                if (idxs[t] !== canonical && isNumericValue(progress.biomarkers[idxs[t]].value)) {
+                  canonical = idxs[t]
+                  break
+                }
+              }
+            }
+            if (canonical === -1) canonical = idxs[0]
+            let ord = 0
+            for (let t = 0; t < idxs.length; t++) {
+              if (idxs[t] === canonical) continue
+              collisionLabelOf.set(
+                idxs[t],
+                materialLabelOf(
+                  materialOf(progress.biomarkers[idxs[t]]),
+                  progress.biomarkers[idxs[t]],
+                  ord++,
+                ),
+              )
+            }
+            return
+          }
+          // MESMO material repetido com valores diferentes (ou ILEGÍVEL
+          // repetido de páginas distintas): numérico vence; os demais viram
+          // "seção N" e nunca sobrescrevem o vencedor.
+          byMaterial.forEach(function (matIdxs, mat) {
+            const best = bestOf(matIdxs)
+            let ord = 0
+            for (let t = 0; t < matIdxs.length; t++) {
+              if (matIdxs[t] === best) continue
+              collisionLabelOf.set(
+                matIdxs[t],
+                materialLabelOf(mat, progress.biomarkers[matIdxs[t]], ord++),
+              )
+            }
+          })
         })
         for (let j = 0; j < progress.biomarkers.length; j++) {
           const bio = progress.biomarkers[j]
