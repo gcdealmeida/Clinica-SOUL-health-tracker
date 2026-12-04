@@ -94,7 +94,7 @@ routerAdd(
       })
     }
 
-    const categories = APPLE_IMPORT_CATEGORIES
+    const categories = CATEGORIES
     const perCategory = {}
     const skipped = {}
     let created = 0
