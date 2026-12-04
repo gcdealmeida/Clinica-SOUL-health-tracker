@@ -22,6 +22,7 @@ import { WEARABLE_SERVICES } from '@/components/menu/wearableServicesData'
 import ExamUploadSection from '@/components/sources/ExamUploadSection'
 import { ImportFilesSection } from '@/components/sources/ImportFilesSection'
 import ClearImportsSection from '@/components/sources/ClearImportsSection'
+import ClearAllDataSection from '@/components/sources/ClearAllDataSection'
 
 /**
  * Página Sources (padrão Guava): Devices & Apps com passo a passo de
@@ -53,6 +54,9 @@ export default function SourcesPage() {
 
         {/* Limpeza de importações de teste (exames type='importacao' + fila) */}
         <ClearImportsSection />
+
+        {/* Limpeza COMPLETA do paciente: todos os exames, métricas e biomarcadores */}
+        <ClearAllDataSection />
 
         {/* Devices & Apps */}
         <Card>
