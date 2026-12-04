@@ -65,6 +65,14 @@ routerAdd(
       temperatura: { unit: '°C', aggregate: 'avg' },
       saturacao: { unit: '%', aggregate: 'avg' },
       hrv: { unit: 'ms', aggregate: 'avg' },
+      // Categorias extras do CSV do Garmin Connect (mesmo endpoint/upsert):
+      // estresse, body battery e sono vêm como MÉDIA do dia; minutos de
+      // atividade intenos moderados/vigorosos SOMAM no dia (atividade).
+      estresse: { unit: 'pts', aggregate: 'avg' },
+      body_battery: { unit: 'pts', aggregate: 'avg' },
+      sleep_score: { unit: 'score', aggregate: 'avg' },
+      sono_horas: { unit: 'h', aggregate: 'avg' },
+      atividade: { unit: 'min', aggregate: 'sum' },
     }
 
     // ---------- autenticação ----------
@@ -141,7 +149,13 @@ routerAdd(
         const isAvg = categories[category].aggregate === 'avg'
         const unit = categories[category].unit
         const notes =
-          'Importado do Apple Saúde (export.xml, HealthKit)' + (isAvg ? ' — média do dia' : '')
+          category === 'estresse' ||
+          category === 'body_battery' ||
+          category === 'sleep_score' ||
+          category === 'sono_horas' ||
+          category === 'atividade'
+            ? 'Importado do Garmin Connect (CSV)' + (isAvg ? ' — média do dia' : '')
+            : 'Importado do Apple Saúde (export.xml, HealthKit)' + (isAvg ? ' — média do dia' : '')
 
         let existing = existingCache[key]
         if (existing === undefined) {

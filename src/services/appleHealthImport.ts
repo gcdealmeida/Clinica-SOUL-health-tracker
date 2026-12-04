@@ -49,6 +49,11 @@ export type AppleImportCategory =
   | 'temperatura'
   | 'saturacao'
   | 'hrv'
+  | 'atividade'
+  | 'estresse'
+  | 'body_battery'
+  | 'sleep_score'
+  | 'sono_horas'
 
 /** Métricas agregadas por MÉDIA dentro do dia (as demais são SOMA, ex. passos). */
 const AVERAGED: AppleImportCategory[] = [
@@ -60,6 +65,10 @@ const AVERAGED: AppleImportCategory[] = [
   'temperatura',
   'saturacao',
   'hrv',
+  'estresse',
+  'body_battery',
+  'sleep_score',
+  'sono_horas',
 ]
 
 /** Tipos HK do HealthKit → categoria do app. */
@@ -89,6 +98,11 @@ const UNIT_BY_CATEGORY: Record<AppleImportCategory, string> = {
   temperatura: '°C',
   saturacao: '%',
   hrv: 'ms',
+  atividade: 'min',
+  estresse: 'pts',
+  body_battery: 'pts',
+  sleep_score: 'score',
+  sono_horas: 'h',
 }
 
 /**
@@ -99,6 +113,8 @@ const UNIT_BY_CATEGORY: Record<AppleImportCategory, string> = {
  */
 export function looksLikeAppleHealthExport(file: File): boolean {
   const n = file.name.toLowerCase()
+  // Todo CSV segue fluxo próprio (Garmin/atividades ou exames) — nunca o
+  // fluxo Apple, que só aceita XML (o ZIP do Apple Saúde precisa ser aberto).
   if (n.endsWith('.csv')) return false
   return n.endsWith('.xml') || n.endsWith('.zip') || n.startsWith('export')
 }

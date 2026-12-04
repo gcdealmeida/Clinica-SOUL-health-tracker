@@ -29,6 +29,11 @@ import {
   uploadAppleHealthEntries,
 } from '@/services/appleHealthImport'
 import {
+  garminCsvRejection,
+  looksLikeGarminCsv,
+  parseAndUploadGarminCsv,
+} from '@/services/garminImport'
+import {
   CloudUpload,
   HeartPulse as AppleHeartPulse,
   FileSpreadsheet,
@@ -327,6 +332,47 @@ export function ImportFilesSection() {
     [patchEntry],
   )
 
+  /**
+   * Fluxo dedicado do CSV do Garmin Connect: o CSV é lido no navegador
+   * (cabeçalhos pt-BR/en, agregado por categoria/dia) e enviado em lotes ao
+   * hook apple_health_import.js. Não cria exame nem passa pela IA.
+   */
+  const processGarminEntry = useCallback(
+    async (localId: string, file: File) => {
+      try {
+        const rejection = garminCsvRejection(file)
+        if (rejection) {
+          patchEntry(localId, { stage: 'error', error: rejection })
+          return
+        }
+        patchEntry(localId, { stage: 'reading', progressMsg: 'Lendo CSV do Garmin Connect...' })
+        const res = await parseAndUploadGarminCsv(file, (msg) => {
+          patchEntry(localId, { stage: 'extracting', progressMsg: msg })
+        })
+        const cats = Object.entries(res.per_category)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(', ')
+        patchEntry(localId, {
+          stage: 'done',
+          progressMsg: `Garmin Connect importado — ${res.created} dias criados, ${res.updated} atualizados${cats ? ` (${cats})` : ''}.`,
+        })
+        toast.success(
+          `Garmin Connect importado: ${res.created} dias criados, ${res.updated} atualizados. Veja em Métricas e Painel.`,
+        )
+      } catch (err: any) {
+        console.error('[ImportFilesSection] import Garmin falhou:', err)
+        patchEntry(localId, {
+          stage: 'error',
+          error:
+            err?.response?.error ||
+            err?.message ||
+            'Não foi possível importar o CSV do Garmin Connect. Verifique o arquivo e tente novamente.',
+        })
+      }
+    },
+    [patchEntry],
+  )
+
   const addFiles = useCallback(
     (files: File[]) => {
       for (const file of files) {
@@ -338,25 +384,22 @@ export function ImportFilesSection() {
           processAppleEntry(localId, file)
           continue
         }
-        // CSV/TXT/DOCX/XLSX são lidos inteiros na memória — arquivos absurdos
-        // (ex. CSV do Garmin com anos de dados) recebem mensagem própria, antes
-        // de qualquer hash/upload. PDF/imagem não passa por aqui (vão por FormData).
-        if (kind !== 'pdf' && kind !== 'image') {
-          const rejection = textImportSizeRejection(file)
-          if (rejection) {
-            patchEntry(localId, { stage: 'error', error: rejection })
-            continue
-          }
+        // CSV do Garmin Connect (detecção pelo CONTEÚDO do cabeçalho, async:
+        // lê só os primeiros KB) tem fluxo próprio — antes, caía no fluxo de
+        // exames/IA e nunca gravava nada em health_metrics.
+        if (file.name.toLowerCase().endsWith('.csv')) {
+          looksLikeGarminCsv(file)
+            .then((isGarmin) => {
+              if (isGarmin) processGarminEntry(localId, file)
+              else handleHashAndProcess(entry)
+            })
+            .catch(() => handleHashAndProcess(entry))
+          continue
         }
-        contentHashOf(file)
-          .then((hash) => processEntry({ ...entry, hash }))
-          .catch((err) => {
-            console.error('[ImportFilesSection] hash falhou:', err)
-            patchEntry(localId, { stage: 'error', error: 'Falha ao ler o arquivo (hash).' })
-          })
+        handleHashAndProcess(entry)
       }
     },
-    [processEntry, processAppleEntry, patchEntry],
+    [processAppleEntry, processGarminEntry],
   )
   // ---- Persistência: ao montar, retoma do BANCO os imports em andamento ----
   useEffect(() => {
