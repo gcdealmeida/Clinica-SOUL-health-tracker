@@ -28,6 +28,7 @@ import {
   FileWarning,
   AlertTriangle,
   Upload,
+  Eye,
 } from 'lucide-react'
 
 /**
@@ -67,8 +68,12 @@ function fileIconFor(fileUrl?: string, title?: string) {
 
 function downloadFileName(exam: Exam): string {
   const base = `${exam.type || 'exame'}-${exam.date || todayStr()}`.replace(/[^\w.-]+/g, '_')
-  const isPdf = exam.file?.toLowerCase().includes('.pdf')
-  return isPdf ? `${base}.pdf` : `${base}.jpg`
+  // Extensão real do arquivo guardado (qualquer formato), sem assumir PDF/JPG.
+  const ext = exam.file
+    ?.split('?')[0]
+    .match(/\.([a-z0-9]{1,8})$/i)?.[1]
+    ?.toLowerCase()
+  return ext ? `${base}.${ext}` : base
 }
 
 export default function ExamUploadSection() {
@@ -272,6 +277,9 @@ export default function ExamUploadSection() {
       setExamDate('')
       if (fileInputRef.current) fileInputRef.current.value = ''
       toast.success('Exame enviado! Iniciando leitura automática com IA...')
+      // O exame já está salvo com o arquivo: aparece na lista AGORA, antes da
+      // análise (que pode levar minutos para enfileirar todas as páginas).
+      await loadExams(true)
 
       // Mesmo fluxo assíncrono da reanálise: enfileira + polling no card novo.
       trackExam(created.id)
@@ -623,6 +631,19 @@ export default function ExamUploadSection() {
                           </>
                         )}
                       </Button>
+                      {exam.file ? (
+                        <Button
+                          asChild
+                          variant="outline"
+                          size="sm"
+                          className="h-7 px-2 text-[11px] gap-1 text-muted-foreground hover:text-emerald-700"
+                        >
+                          <a href={exam.file} target="_blank" rel="noopener noreferrer">
+                            <Eye className="h-3.5 w-3.5" />
+                            Visualizar arquivo
+                          </a>
+                        </Button>
+                      ) : null}
                       <Button
                         variant="outline"
                         size="sm"
