@@ -21,20 +21,36 @@ import {
 
 /**
  * Cartão "Limpar TUDO (recomeçar do zero)" (Fontes): limpeza COMPLETA do
- * paciente — TODOS os exames (inclusive reais), a fila de importação, TODAS as
- * medições de saúde, TODOS os biomarcadores e TODOS os check-ins do Diário
- * Emocional. Não toca em conta, metas, lembretes nem preferências.
+ * paciente — exames, fila de importação, medições, biomarcadores, check-ins do
+ * Diário Emocional, estilo de vida, histórico médico, perfil clínico
+ * (condições, alergias, vacinas, eventos, genética, profissionais),
+ * medicações, refeições, dietas, análises de IA e lembretes; em
+ * user_preferences zera apenas os campos de dados de saúde (o registro fica,
+ * pois guarda dashboard_metrics). Não toca na conta nem nas metas.
  */
 
-const DELETE_LABELS: {
-  key: keyof NonNullable<ClearPatientDataResult['deleted']>
-  label: string
-}[] = [
+// Ordem e rótulos em pt-BR para a prévia — as chaves espelham o `deleted`
+// devolvido pelo hook pocketbase/hooks/clear-patient-data.js.
+const DELETE_LABELS: { key: string; label: string }[] = [
   { key: 'exams', label: 'exame(s) enviado(s)' },
   { key: 'exam_imports', label: 'registro(s) da fila de importação' },
   { key: 'health_metrics', label: 'medição(ões) de saúde (todas as categorias)' },
   { key: 'profile_biomarkers', label: 'biomarcador(es) do profile' },
   { key: 'emotional_logs', label: 'check-in(s) do Diário Emocional' },
+  { key: 'profile_lifestyle', label: 'registro(s) de estilo de vida' },
+  { key: 'medical_records', label: 'registro(s) de histórico médico' },
+  { key: 'profile_conditions', label: 'condição(ões) de saúde (doenças prévias)' },
+  { key: 'profile_allergies', label: 'alergia(s)' },
+  { key: 'profile_vaccinations', label: 'vacin(a)(as)' },
+  { key: 'profile_events', label: 'evento(s) de saúde' },
+  { key: 'profile_genetics', label: 'dado(s) genético(s)' },
+  { key: 'profile_care_providers', label: 'profissional(is) de saúde' },
+  { key: 'medications', label: 'medicação(ões) de uso contínuo' },
+  { key: 'meals', label: 'refeição(ões)' },
+  { key: 'diets', label: 'dieta(s)' },
+  { key: 'ai_analyses', label: 'análise(s) de IA' },
+  { key: 'reminders', label: 'lembrete(s)' },
+  { key: 'user_preferences_fields', label: 'dado(s) pessoais no perfil (sono, peso, altura…)' },
 ]
 
 export default function ClearAllDataSection() {
@@ -58,7 +74,7 @@ export default function ClearAllDataSection() {
     setLoading(true)
     try {
       const result = await clearPatientData()
-      const d = result?.deleted
+      const d = result?.deleted ?? {}
       const total = result?.total_deleted ?? 0
       if (total === 0) {
         toast.info('Nada para limpar — sua conta já está sem esses dados.')
@@ -68,11 +84,7 @@ export default function ClearAllDataSection() {
         )
       } else {
         toast.success(
-          `Tudo limpo: ${d?.exams ?? 0} exame(s), ${d?.exam_imports ?? 0} registro(s) da fila, ${
-            d?.health_metrics ?? 0
-          } medição(ões), ${d?.profile_biomarkers ?? 0} biomarcador(es) e ${
-            d?.emotional_logs ?? 0
-          } check-in(s) do Diário Emocional apagados. Pronto para recomeçar do zero.`,
+          `Tudo limpo: ${total} registro(s)/dado(s) apagados (exames, medições, perfil clínico, estilo de vida, medicações, refeições, dietas, lembretes…). Pronto para recomeçar do zero.`,
         )
       }
       setOpen(false)
@@ -100,7 +112,10 @@ export default function ClearAllDataSection() {
     return () => clearTimeout(t)
   }, [open])
 
-  const hasSomething = DELETE_LABELS.some((l) => (preview?.deleted?.[l.key] ?? 0) > 0)
+  // Só lista no diálogo as linhas com algo a apagar.
+  const previewRows = preview
+    ? DELETE_LABELS.filter((l) => (preview.deleted?.[l.key] ?? 0) > 0)
+    : []
 
   return (
     <Card className="border-red-200 dark:border-red-900">
@@ -111,9 +126,11 @@ export default function ClearAllDataSection() {
         </CardTitle>
         <CardDescription>
           Apaga da sua conta TODOS os exames enviados (inclusive laudos reais), a fila de
-          importação, TODAS as medições de saúde (passos, sono, HRV, calorias etc.), TODOS os
-          biomarcadores e TODOS os check-ins do Diário Emocional. Sua conta, metas, lembretes e
-          preferências não são afetados.
+          importação, TODAS as medições de saúde, biomarcadores, check-ins do Diário Emocional,
+          dados de estilo de vida e do perfil clínico (condições, alergias, vacinas, eventos,
+          genética, profissionais), medicações, refeições, dietas, análises de IA e lembretes — e
+          zera os dados pessoais do perfil (sono, peso, altura…). Sua conta, metas e o layout do
+          painel (dashboard_metrics) não são afetados.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -138,13 +155,13 @@ export default function ClearAllDataSection() {
             <AlertDialogDescription asChild>
               <div className="space-y-2 text-sm">
                 {preview ? (
-                  hasSomething ? (
+                  previewRows.length > 0 ? (
                     <div className="space-y-1">
                       <p className="font-medium text-foreground">
-                        Serão apagados {preview.total_deleted} registro(s) da sua conta:
+                        Serão apagados {preview.total_deleted} registro(s)/dado(s) da sua conta:
                       </p>
                       <ul className="list-disc pl-5 space-y-0.5">
-                        {DELETE_LABELS.map((l) => (
+                        {previewRows.map((l) => (
                           <li key={l.key}>
                             <strong>{preview.deleted[l.key]}</strong> {l.label}
                           </li>
@@ -152,14 +169,14 @@ export default function ClearAllDataSection() {
                       </ul>
                     </div>
                   ) : (
-                    <p>Sua conta já está sem exames, medições, biomarcadores e check-ins.</p>
+                    <p>Sua conta já está sem esses dados — nada a apagar.</p>
                   )
                 ) : (
                   <p>Carregando o que será apagado…</p>
                 )}
                 <p className="text-xs text-muted-foreground">
-                  Não são afetados: sua conta, metas, lembretes e preferências. Esta ação não pode
-                  ser desfeita.
+                  Não são afetados: sua conta, metas, layout do painel e preferências de catálogo.
+                  Esta ação não pode ser desfeita.
                 </p>
               </div>
             </AlertDialogDescription>

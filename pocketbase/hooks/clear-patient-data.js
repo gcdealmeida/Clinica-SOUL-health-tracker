@@ -1,26 +1,38 @@
 //
 // clear-patient-data.js — "Limpar TUDO (recomeçar do zero)" (página Fontes, /sources).
 //
-// Limpeza COMPLETA do paciente logado, para recomeçar um teste de importação do
-// zero. Apaga do usuário autenticado ($apis.requireAuth):
+// Limpeza COMPLETA do paciente logado, para recomeçar um teste do zero. Apaga
+// do usuário autenticado ($apis.requireAuth):
 //   - TODOS os exams dele (qualquer type — inclusive exames reais);
 //   - TODOS os exam_imports dele (via campo exam OU content_hash, incl. órfãos);
 //   - TODAS as linhas de health_metrics dele;
 //   - TODOS os profile_biomarkers dele;
-//   - TODOS os check-ins do diário emocional dele (emotional_logs, qualquer type)
-//     — sem eles o Score Emocional continua mostrando dados antigos.
+//   - TODOS os check-ins do diário emocional dele (emotional_logs, qualquer type);
+//   - o registro de profile_lifestyle (sono típico, álcool, exercício, dieta…)
+//     — sem ele o Score Preventivo continuava mostrando "Meta de sono",
+//     "Uso de álcool", "Estilo de vida anti-inflamatório" e "Atividade física
+//     consistente" com dados antigos;
+//   - medical_records (cirurgias, alergias, doenças prévias, medicamentos
+//     contínuos) e profile_conditions, profile_allergies, profile_vaccinations,
+//     profile_events, profile_genetics, profile_care_providers;
+//   - medications, meals, diets, ai_analyses e reminders;
+//   - em user_preferences (o registro é ÚNICO e NÃO é apagado — ele guarda
+//     dashboard_metrics que o painel usa): zera APENAS os campos de dados de
+//     saúde — sleep_goal_hours, height_cm, weight_kg, birth_date, gender,
+//     blood_type, contact_notes. dashboard_metrics, metrics_catalog_hidden e os
+//     campos apple_health_* ficam intactos.
 //
-// NUNCA toca em: a conta/perfil do usuário, metas (health_goals), lembretes
-// (reminders), user_preferences, medicações, refeições e nenhum dado de outro
-// usuário.
+// NUNCA toca em: a conta/perfil do usuário (users), metas (health_goals),
+// dashboard_metrics / metrics_catalog_hidden / apple_health_* de
+// user_preferences e nenhum dado de outro usuário.
 //
-// profile_biomarkers tem source_exam → exams: apagar os biomarcadores ANTES dos
-// exams evita conflito de cascade no SQLite. exam_imports.idem (exam → exams).
+// Ordem de exclusão: primeiro o que referencia exams (profile_biomarkers,
+// exam_imports), depois exams, depois o restante — evita conflito de cascade.
 //
 // Corpo: { dry_run?: boolean } — dry_run=true só conta por coleção (prévia do
-// diálogo). Resposta: { ok, dry_run, deleted: { exams, exam_imports,
-// health_metrics, profile_biomarkers, emotional_logs }, total_deleted, failures,
-// failures_count }.
+// diálogo). Resposta: { ok, dry_run, deleted: {...}, total_deleted, failures,
+// failures_count }. As chaves de `deleted` espelham
+// src/services/clearPatientData.ts (interface ClearPatientDataResult).
 //
 // JSVM (obrigatório): helpers INLINE no callback do routerAdd — código top-level
 // do arquivo não é visível dentro do callback (pool de VM separado).
@@ -62,41 +74,90 @@ routerAdd(
       }
     }
 
+    // Coleções inteiras apagadas (sempre filtrando por user = auth.id).
+    // A ordem abaixo respeita as dependências (quem referencia exams vem antes).
+    const wholeCollections = [
+      'profile_biomarkers',
+      'exam_imports',
+      'exams',
+      'health_metrics',
+      'emotional_logs',
+      'medical_records',
+      'profile_conditions',
+      'profile_allergies',
+      'profile_vaccinations',
+      'profile_events',
+      'profile_genetics',
+      'profile_care_providers',
+      'profile_lifestyle',
+      'medications',
+      'meals',
+      'diets',
+      'ai_analyses',
+      'reminders',
+    ]
+
+    // user_preferences: registro único, NÃO apagado — só os campos de dados de
+    // saúde são zerados (dashboard_metrics, metrics_catalog_hidden e
+    // apple_health_* permanecem).
+    const prefHealthFields = [
+      { name: 'sleep_goal_hours', kind: 'number' },
+      { name: 'height_cm', kind: 'number' },
+      { name: 'weight_kg', kind: 'number' },
+      { name: 'birth_date', kind: 'text' },
+      { name: 'gender', kind: 'text' },
+      { name: 'blood_type', kind: 'text' },
+      { name: 'contact_notes', kind: 'text' },
+    ]
+
+    const hasValue = function (record, field) {
+      const v = record.get(field)
+      if (v === undefined || v === null) return false
+      if (typeof v === 'number') return v !== 0
+      if (typeof v === 'string') return v !== ''
+      return true
+    }
+
     // ---------- contagem (prévia) ----------
-    const exams = allOf('exams')
-    const metrics = allOf('health_metrics')
-    const biomarkers = allOf('profile_biomarkers')
-    const imports = allOf('exam_imports')
-    const emotional = allOf('emotional_logs')
+    const found = {}
+    for (let c = 0; c < wholeCollections.length; c++) {
+      found[wholeCollections[c]] = allOf(wholeCollections[c])
+    }
+
+    let prefRecord = null
+    try {
+      prefRecord = $app.findFirstRecordByFilter('user_preferences', 'user = {:u}', { u: auth.id })
+    } catch (_) {
+      prefRecord = null
+    }
+    let prefFields = 0
+    if (prefRecord) {
+      for (let i = 0; i < prefHealthFields.length; i++) {
+        if (hasValue(prefRecord, prefHealthFields[i].name)) prefFields++
+      }
+    }
 
     if (dryRun) {
-      const deleted = {
-        exams: exams.length,
-        exam_imports: imports.length,
-        health_metrics: metrics.length,
-        profile_biomarkers: biomarkers.length,
-        emotional_logs: emotional.length,
+      const deleted = {}
+      let total = 0
+      for (let c = 0; c < wholeCollections.length; c++) {
+        const key = wholeCollections[c]
+        deleted[key] = found[key].length
+        total += found[key].length
       }
-      const total =
-        deleted.exams +
-        deleted.exam_imports +
-        deleted.health_metrics +
-        deleted.profile_biomarkers +
-        deleted.emotional_logs
+      deleted.user_preferences_fields = prefFields
+      total += prefFields
+
+      const summary = []
+      for (let c = 0; c < wholeCollections.length; c++) {
+        const key = wholeCollections[c]
+        if (deleted[key] > 0) summary.push(key + ' ' + deleted[key])
+      }
+      if (prefFields > 0) summary.push('user_preferences(campos de saúde) ' + prefFields)
       console.log(
-        'clear-patient-data: DRY RUN usuário ' +
-          auth.id +
-          ' — exams ' +
-          deleted.exams +
-          ', exam_imports ' +
-          deleted.exam_imports +
-          ', health_metrics ' +
-          deleted.health_metrics +
-          ', profile_biomarkers ' +
-          deleted.profile_biomarkers +
-          ', emotional_logs ' +
-          deleted.emotional_logs,
+        'clear-patient-data: DRY RUN usuário ' + auth.id + ' — ' + (summary.join(', ') || 'nada'),
       )
+
       return e.json(200, {
         ok: true,
         dry_run: true,
@@ -108,60 +169,59 @@ routerAdd(
     }
 
     // ---------- execução ----------
-    const deleted = {
-      exams: 0,
-      exam_imports: 0,
-      health_metrics: 0,
-      profile_biomarkers: 0,
-      emotional_logs: 0,
-    }
+    const deleted = {}
+    let total = 0
     const failures = []
 
-    // 1. profile_biomarkers (referenciam exams via source_exam — apagar antes)
-    for (let i = 0; i < biomarkers.length; i++) {
-      if (del(biomarkers[i], failures)) deleted.profile_biomarkers++
+    for (let c = 0; c < wholeCollections.length; c++) {
+      const key = wholeCollections[c]
+      const records = found[key]
+      deleted[key] = 0
+      for (let i = 0; i < records.length; i++) {
+        if (del(records[i], failures)) deleted[key]++
+      }
+      total += deleted[key]
     }
 
-    // 2. exam_imports — TODOS do usuário (por exam OU content_hash incluídos;
-    //    a busca por user já cobre os órfãos com exam vazio).
-    for (let i = 0; i < imports.length; i++) {
-      if (del(imports[i], failures)) deleted.exam_imports++
+    // user_preferences — zera APENAS os campos de dados de saúde do registro
+    // único do usuário (o registro em si permanece).
+    deleted.user_preferences_fields = 0
+    if (prefRecord) {
+      for (let i = 0; i < prefHealthFields.length; i++) {
+        const f = prefHealthFields[i]
+        if (!hasValue(prefRecord, f.name)) continue
+        try {
+          prefRecord.set(f.name, f.kind === 'number' ? 0 : '')
+          deleted.user_preferences_fields++
+        } catch (err) {
+          failures.push('user_preferences.' + f.name + ': ' + err.message)
+        }
+      }
+      if (deleted.user_preferences_fields > 0) {
+        try {
+          // $app.save direto no registro carregado (não usamos new Record(),
+          // então não há Collection nem campo 'id' a tratar aqui).
+          $app.save(prefRecord)
+          total += deleted.user_preferences_fields
+        } catch (err) {
+          failures.push('user_preferences: ' + err.message)
+          deleted.user_preferences_fields = 0
+        }
+      }
     }
 
-    // 3. exams — TODOS do usuário (arquivos no storage vão junto: o PocketBase
-    //    remove o campo file ao apagar o registro).
-    for (let i = 0; i < exams.length; i++) {
-      if (del(exams[i], failures)) deleted.exams++
+    const summary = []
+    for (let c = 0; c < wholeCollections.length; c++) {
+      const key = wholeCollections[c]
+      if (deleted[key] > 0) summary.push(key + ' ' + deleted[key])
     }
-
-    // 4. health_metrics — TODAS as linhas do usuário
-    for (let i = 0; i < metrics.length; i++) {
-      if (del(metrics[i], failures)) deleted.health_metrics++
-    }
-
-    // 5. emotional_logs — TODOS os check-ins do diário emocional (qualquer type).
-    for (let i = 0; i < emotional.length; i++) {
-      if (del(emotional[i], failures)) deleted.emotional_logs++
-    }
-    const total =
-      deleted.exams +
-      deleted.exam_imports +
-      deleted.health_metrics +
-      deleted.profile_biomarkers +
-      deleted.emotional_logs
+    if (deleted.user_preferences_fields > 0)
+      summary.push('user_preferences(campos de saúde) ' + deleted.user_preferences_fields)
     console.log(
       'clear-patient-data: usuário ' +
         auth.id +
-        ' — exams ' +
-        deleted.exams +
-        ', exam_imports ' +
-        deleted.exam_imports +
-        ', health_metrics ' +
-        deleted.health_metrics +
-        ', profile_biomarkers ' +
-        deleted.profile_biomarkers +
-        ', emotional_logs ' +
-        deleted.emotional_logs +
+        ' — ' +
+        (summary.join(', ') || 'nada') +
         (failures.length > 0 ? ' | falhas: ' + failures.join(' ; ') : ''),
     )
 
