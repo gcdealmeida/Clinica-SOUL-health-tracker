@@ -324,7 +324,7 @@ export async function parseAndUploadGarminCsv(
   entries.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
 
   onProgress?.(`Enviando ${entries.length} resumos diários do Garmin...`)
-  const res = await uploadAppleHealthEntries(entries)
+  const res = await uploadAppleHealthEntries(entries, undefined, 'garmin_csv')
   return {
     ok: true,
     created: res.created,

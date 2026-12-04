@@ -184,6 +184,95 @@ function dayOf(healthkitDate: string): string {
   return healthkitDate.slice(0, 10)
 }
 
+/** Converte a duração do <Workout> (durationUnit: 's' | 'min' | 'h') em minutos. */
+function workoutDurationToMinutes(raw: string, unit: string): number {
+  const v = parseFloat(raw.replace(',', '.'))
+  if (!isFinite(v) || v <= 0) return NaN
+  if (unit === 's') return v / 60
+  if (unit === 'h') return v * 60
+  return v // 'min' ou vazio
+}
+
+/** Fator para km por unidade de distância do HealthKit. */
+const DIST_UNIT_TO_KM: Record<string, number> = {
+  km: 1,
+  mi: 1.609344,
+  m: 0.001,
+  ft: 0.0003048,
+  yd: 0.0009144,
+}
+
+function accumAdd(
+  accum: Map<string, { sum: number; count: number; unit: string }>,
+  category: AppleImportCategory,
+  day: string,
+  value: number,
+  unit: string,
+) {
+  const key = `${category}|${day}`
+  const cur = accum.get(key) || { sum: 0, count: 0, unit }
+  cur.sum += value
+  cur.count++
+  if (unit) cur.unit = unit
+  accum.set(key, cur)
+}
+
+/**
+ * Extrai TREINOS <Workout> de um bloco de texto via regex (sem DOM — streaming).
+ * O HealthKit grava cada treino como <Workout workoutActivityType="..." duration="..."
+ * durationUnit="..." totalEnergyBurned="..." totalDistance="..." startDate="...">,
+ * com filhos (<WorkoutEvent>, <WorkoutStatistics>, <WorkoutRoute>) — a regex casa
+ * apenas a TAG DE ABERTURA (<Workout seguido de espaço; nunca casa
+ * <WorkoutEvent>/<WorkoutStatistics> nem o </Workout> de fechamento).
+ * O '>' é OBRIGATÓRIO no padrão: com fechamento opcional, o lazy [^>]*?
+ * casaria "<Workout " vazio e os atributos nunca seriam capturados.
+ * Cada treino alimenta: 'atividade' (minutos), 'calorias' e 'distancia' do dia.
+ */
+function extractWorkoutsFromChunk(
+  chunk: string,
+  accum: Map<string, { sum: number; count: number; unit: string }>,
+): number {
+  let found = 0
+  const re = /<Workout\s+([^>]*?)>/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(chunk)) !== null) {
+    const attrs = m[1]
+    const dateM = /\bstartDate="([^"]*)"/.exec(attrs)
+    if (!dateM) continue
+    const day = dayOf(dateM[1])
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
+
+    const durM = /\bduration="([^"]*)"/.exec(attrs)
+    if (durM) {
+      const durUnit = /\bdurationUnit="([^"]*)"/.exec(attrs)?.[1] || 'min'
+      const mins = workoutDurationToMinutes(durM[1], durUnit)
+      if (isFinite(mins) && mins > 0 && mins <= 24 * 60) {
+        accumAdd(accum, 'atividade', day, mins, 'min')
+        found++
+      }
+    }
+    const calM = /\btotalEnergyBurned="([^"]*)"/.exec(attrs)
+    if (calM) {
+      const kcal = parseFloat(calM[1].replace(',', '.'))
+      if (isFinite(kcal) && kcal > 0 && kcal <= 20000) {
+        accumAdd(accum, 'calorias', day, kcal, 'kcal')
+        found++
+      }
+    }
+    const distM = /\btotalDistance="([^"]*)"/.exec(attrs)
+    if (distM) {
+      const rawDist = parseFloat(distM[1].replace(',', '.'))
+      const distUnit = /\btotalDistanceUnit="([^"]*)"/.exec(attrs)?.[1] || 'km'
+      const km = rawDist * (DIST_UNIT_TO_KM[distUnit] || NaN)
+      if (isFinite(km) && km > 0 && km <= 1000) {
+        accumAdd(accum, 'distancia', day, km, 'km')
+        found++
+      }
+    }
+  }
+  return found
+}
+
 /**
  * Extrai registros de um bloco de texto via regex (sem DOM — streaming).
  * No export do Apple Saúde cada <Record ... /> vem numa única linha.
@@ -222,13 +311,8 @@ function extractRecordsFromChunk(
     const day = dayOf(dateM[1])
     if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) continue
 
-    const key = `${mapped}|${day}`
     const unit = /\bunit="([^"]*)"/.exec(attrs)?.[1] || ''
-    const cur = accum.get(key) || { sum: 0, count: 0, unit }
-    cur.sum += value
-    cur.count++
-    if (unit) cur.unit = unit
-    accum.set(key, cur)
+    accumAdd(accum, mapped, day, value, unit)
   }
   return found
 }
@@ -257,8 +341,12 @@ export async function parseAppleHealthExport(
     const data = carry + text
     const lastGt = data.lastIndexOf('>')
     const safe = lastGt >= 0 ? data.slice(0, lastGt + 1) : ''
+    // A tag de abertura <Workout ...> termina no primeiro '>' depois dos
+    // atributos: como o corte é no ÚLTIMO '>', ela está sempre inteira em safe
+    // (atributos do HealthKit nunca contêm '>').
     carry = lastGt >= 0 ? data.slice(lastGt + 1) : data
     recordsFound += extractRecordsFromChunk(safe, accum, unmapped)
+    recordsFound += extractWorkoutsFromChunk(safe, accum)
     onProgress?.({
       phase: 'reading',
       bytesRead,
@@ -268,7 +356,10 @@ export async function parseAppleHealthExport(
       uploaded: 0,
     })
   }
-  if (carry) recordsFound += extractRecordsFromChunk(carry, accum, unmapped)
+  if (carry) {
+    recordsFound += extractRecordsFromChunk(carry, accum, unmapped)
+    recordsFound += extractWorkoutsFromChunk(carry, accum)
+  }
 
   const entries: AppleDailyEntry[] = []
   for (const [key, agg] of accum) {
@@ -304,6 +395,7 @@ export async function parseAppleHealthExport(
 export async function uploadAppleHealthEntries(
   entries: AppleDailyEntry[],
   onProgress?: (p: AppleImportProgress) => void,
+  source?: 'apple_xml' | 'garmin_csv',
 ): Promise<{
   created: number
   updated: number
@@ -320,7 +412,7 @@ export async function uploadAppleHealthEntries(
     const batch = entries.slice(i, i + BATCH_ENTRIES)
     const res: any = await pb.send(BACKEND_IMPORT, {
       method: 'POST',
-      body: JSON.stringify({ entries: batch }),
+      body: JSON.stringify(source ? { entries: batch, source } : { entries: batch }),
     })
     created += res?.created || 0
     updated += res?.updated || 0

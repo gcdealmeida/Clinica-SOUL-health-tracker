@@ -67,7 +67,7 @@ routerAdd(
       hrv: { unit: 'ms', aggregate: 'avg' },
       // Categorias extras do CSV do Garmin Connect (mesmo endpoint/upsert):
       // estresse, body battery e sono vêm como MÉDIA do dia; minutos de
-      // atividade intenos moderados/vigorosos SOMAM no dia (atividade).
+      // atividade (intensos/moderados/vigorosos) SOMAM no dia (atividade).
       estresse: { unit: 'pts', aggregate: 'avg' },
       body_battery: { unit: 'pts', aggregate: 'avg' },
       sleep_score: { unit: 'score', aggregate: 'avg' },
@@ -136,6 +136,13 @@ routerAdd(
       }
       byDay[category + '|' + day] = { category: category, day: day, value: value }
     }
+    if (Object.keys(byDay).length === 0) {
+      return e.json(400, {
+        error: 'Nenhuma entrada válida no lote (categorias/datas/valores inválidos).',
+        code: 'NO_VALID_ENTRIES',
+        skipped: skipped,
+      })
+    }
 
     // Cache de registros existentes por (categoria, dia) para reuso no lote.
     const existingCache = {}
@@ -148,14 +155,17 @@ routerAdd(
         const value = item.value
         const isAvg = categories[category].aggregate === 'avg'
         const unit = categories[category].unit
-        const notes =
-          category === 'estresse' ||
-          category === 'body_battery' ||
-          category === 'sleep_score' ||
-          category === 'sono_horas' ||
-          category === 'atividade'
-            ? 'Importado do Garmin Connect (CSV)' + (isAvg ? ' — média do dia' : '')
-            : 'Importado do Apple Saúde (export.xml, HealthKit)' + (isAvg ? ' — média do dia' : '')
+        const GARMIN_CATEGORIES = [
+          'estresse',
+          'body_battery',
+          'sleep_score',
+          'sono_horas',
+          'atividade',
+        ]
+        const fromGarmin = GARMIN_CATEGORIES.includes(category) && body.source === 'garmin_csv'
+        const notes = fromGarmin
+          ? 'Importado do Garmin Connect (CSV)' + (isAvg ? ' — média do dia' : '')
+          : 'Importado do Apple Saúde (export.xml, HealthKit)' + (isAvg ? ' — média do dia' : '')
 
         let existing = existingCache[key]
         if (existing === undefined) {

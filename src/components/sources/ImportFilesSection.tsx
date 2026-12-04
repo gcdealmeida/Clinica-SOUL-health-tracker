@@ -373,6 +373,31 @@ export function ImportFilesSection() {
     [patchEntry],
   )
 
+  /**
+   * Fluxo COMUM (exames): hash do arquivo → import-assist (dedupe + cria
+   * exam/exam_import) → processEntry (upload/extrai/enfileira/poll).
+   * É o destino de todo arquivo que NÃO é export Apple nem CSV do Garmin.
+   */
+  const handleHashAndProcess = useCallback(
+    async (entry: ImportEntry) => {
+      try {
+        patchEntry(entry.localId, { stage: 'reading', progressMsg: 'Verificando duplicidade...' })
+        const hash = await contentHashOf(entry.file)
+        patchEntry(entry.localId, { hash })
+        await processEntry({ ...entry, hash })
+      } catch (err: any) {
+        console.error('[ImportFilesSection] falha ao preparar a importação:', err)
+        patchEntry(entry.localId, {
+          stage: 'error',
+          error:
+            err?.message ||
+            'Não foi possível ler este arquivo. Verifique o arquivo e tente novamente.',
+        })
+      }
+    },
+    [patchEntry, processEntry],
+  )
+
   const addFiles = useCallback(
     (files: File[]) => {
       for (const file of files) {
@@ -399,7 +424,7 @@ export function ImportFilesSection() {
         handleHashAndProcess(entry)
       }
     },
-    [processAppleEntry, processGarminEntry],
+    [processAppleEntry, processGarminEntry, handleHashAndProcess],
   )
   // ---- Persistência: ao montar, retoma do BANCO os imports em andamento ----
   useEffect(() => {
