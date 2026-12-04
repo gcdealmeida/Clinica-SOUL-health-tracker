@@ -316,6 +316,29 @@ export default function ExamUploadSection() {
     }
   }
 
+  /** Abre o arquivo em nova aba buscando-o com a sessão (credentials), para
+   *  funcionar também com arquivos protegidos e de qualquer tipo. */
+  const handleView = async (exam: Exam) => {
+    if (!exam.file) return
+    // Abre a aba já no gesto do clique (evita bloqueio de pop-up) e a direciona
+    // para o blob depois que o arquivo chega.
+    const win = window.open('', '_blank')
+    try {
+      const fileUrl = await medicalService.withExamFileToken(exam.file)
+      const res = await fetch(fileUrl, { credentials: 'include' })
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      const blob = await res.blob()
+      const url = URL.createObjectURL(blob)
+      if (win) win.location.href = url
+      else window.open(url, '_blank')
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (err) {
+      win?.close()
+      console.error('[ExamUploadSection] visualização do exame falhou:', err)
+      toast.error('Não foi possível abrir o arquivo do exame. Tente baixar o arquivo.')
+    }
+  }
+
   const handleDownload = async (exam: Exam) => {
     // Pré-checagem: sem campo de arquivo no registro, não há o que baixar —
     // orienta o reenvio em vez de falhar com erro genérico de rede.
@@ -326,7 +349,8 @@ export default function ExamUploadSection() {
     setDownloadingId(exam.id)
     try {
       const fetchBlob = async (): Promise<Blob> => {
-        const res = await fetch(exam.file!, { credentials: 'include' })
+        const fileUrl = await medicalService.withExamFileToken(exam.file!)
+        const res = await fetch(fileUrl, { credentials: 'include' })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         return res.blob()
       }
@@ -375,6 +399,8 @@ export default function ExamUploadSection() {
       // limpa o status de erro e libera o "Reanalisar com IA".
       const formData = new FormData()
       formData.append('file', file)
+      formData.append('file_size', String(file.size))
+      formData.append('file_type', file.type || '')
       formData.append('analysis_status', '')
       formData.append('analysis_error', '')
       await pb.collection('exams').update(examId, formData)
@@ -633,15 +659,13 @@ export default function ExamUploadSection() {
                       </Button>
                       {exam.file ? (
                         <Button
-                          asChild
                           variant="outline"
                           size="sm"
+                          onClick={() => handleView(exam)}
                           className="h-7 px-2 text-[11px] gap-1 text-muted-foreground hover:text-emerald-700"
                         >
-                          <a href={exam.file} target="_blank" rel="noopener noreferrer">
-                            <Eye className="h-3.5 w-3.5" />
-                            Visualizar arquivo
-                          </a>
+                          <Eye className="h-3.5 w-3.5" />
+                          Visualizar arquivo
                         </Button>
                       ) : null}
                       <Button

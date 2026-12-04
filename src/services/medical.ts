@@ -139,11 +139,27 @@ export const medicalService = {
     if (data.laboratory) formData.append('laboratory', data.laboratory)
     if (data.summary_results) formData.append('summary_results', data.summary_results)
     if (data.status) formData.append('status', data.status)
-    if (data.file) formData.append('file', data.file)
+    if (data.file) {
+      formData.append('file', data.file)
+      // Metadados reais do arquivo guardado (tamanho e tipo MIME), para qualquer formato.
+      formData.append('file_size', String(data.file.size))
+      formData.append('file_type', data.file.type || '')
+    }
 
     const r = await pb.collection('exams').create(formData)
 
     return mapExamRecord(r)
+  },
+
+  /** URL do arquivo do exame com token de sessão do PocketBase: necessário quando
+   *  o campo file é protegido (sem token o servidor responde 404/403). */
+  async withExamFileToken(url: string): Promise<string> {
+    try {
+      const token = await pb.files.getToken()
+      return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`
+    } catch {
+      return url
+    }
   },
 
   async deleteExam(id: string): Promise<void> {
