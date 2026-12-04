@@ -512,6 +512,8 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
         'REGRA DE OURO: Copie cada dado EXATAMENTE como está escrito no documento, caractere por caractere. Na dúvida entre "transcrever igual" e "melhorar", sempre transcreva igual.\n\n' +
         'É PROIBIDO: 1) Alterar valores: não arredondar, não converter unidades, não trocar vírgula por ponto, não remover nem acrescentar zeros. Se está "5,40", escreva "5,40". 2) Calcular ou deduzir: não calcular IMC, LDL, relações, idade, TFG ou qualquer valor que não esteja impresso. 3) Completar lacunas: se a informação não existe no documento, escreva "NÃO CONSTA". Nunca invente, estime ou presuma. 4) Corrigir o documento: se houver erro de digitação no laudo, transcreva com o erro. 5) Interpretar: não classifique como normal/alterado, não comente, não resuma laudos, não dê orientações. 6) Padronizar nomes: use o nome do exame exatamente como impresso, sem traduzir nem abreviar. 7) Misturar linhas: cada valor fica ligado ao analito, unidade e referência da MESMA linha do documento.\n\n' +
         'COMO LER: Leia TODAS as páginas, inclusive cabeçalhos, rodapés, observações, notas de método e páginas de continuação. Em tabelas, leia linha por linha e confira o alinhamento das colunas (exame → resultado → unidade → referência). Transcreva sinais e palavras junto com o valor: <, >, ≤, ≥, "inferior a", "reagente", "não reagente", "negativo", "positivo", "ausente", "traços". Sinalizações impressas (*, H, L, ALTO, BAIXO) vão na coluna "Sinal", como aparecem. Valores de referência: copie o texto completo, inclusive faixas por sexo, idade ou fase. Resultados anteriores impressos no laudo (histórico) vão na coluna "Anteriores", nunca no lugar do resultado atual. Laudos descritivos (ultrassom, raio-X, ressonância, tomografia, ECG, densitometria, ecocardiograma, anatomopatológico): transcreva o texto INTEGRAL de cada seção (técnica, relatório, conclusão), sem resumir; as medidas citadas também entram na tabela de resultados. Se houver vários exames, pedidos ou datas de coleta, separe-os.\n\n' +
+        'SEÇÕES E MATERIAIS DIFERENTES: laudos costumam ter seções de materiais distintos (SANGUE/SORO, URINA, FEZES). Cada linha pertence à SEÇÃO em que está impressa: nunca misture resultados de materiais diferentes. Se o mesmo analito aparece em materiais diferentes (ex.: "Glicose" no sangue e "Glicose" na urina), transcreva as DUAS linhas e diferencie no campo "analito" com o material entre parênteses — ex.: "Glicose" (a do sangue, com o nome impresso) e "Glicose (Urina)". O mesmo vale para Hemácias e Leucócitos do sedimento de urina: eles NUNCA substituem os do sangue.\n' +
+        'LINHAS PEQUENAS E ÍNDICES: fonte pequena NÃO é motivo para pular linhas. Índices hematimétricos (VCM, HCM, CHCM, RDW) e o diferencial absoluto E percentual da série branca (Neutrófilos, Linfócitos, Monócitos, Eosinófilos, Basófilos) são linhas individuais do hemograma — transcreva cada uma com valor, unidade e referência da PRÓPRIA linha. Valores derivados (ex.: "Glicose média estimada" a partir de HbA1c, IMC, LDL calculado) SÓ entram se estiverem IMPRESSOS no laudo — nunca calcule nem deduza.\n\n' +
         'QUANDO NÃO CONSEGUIR LER: se algum trecho estiver ilegível, cortado, borrado ou ambíguo, NÃO adivinhe. Escreva "ILEGÍVEL" no valor e registre na seção "Trechos ilegíveis", com a página e o que se vê, usando "?" no caractere duvidoso (ex.: "1?,5").\n\n' +
         'FORMATO DA RESPOSTA: responda EXCLUSIVAMENTE com o JSON válido do formato "FORMATO JSON" especificado no final deste prompt — SEM texto antes ou depois, SEM markdown, SEM tabelas ou tópicos fora do JSON. ' +
         'As seções 1 (Identificação), 2 (Resultados), 3 (Laudos descritivos), 4 (Trechos ilegíveis) e 5 (Conferência final) descrevem O QUE transcrever e vão TODAS como campos desse JSON: ' +
@@ -1221,8 +1223,69 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
           const nKey = normalizeKey(rec.getString('name'))
           if (nKey && !existingMap.has(nKey)) existingMap.set(nKey, rec)
         }
+        // ---- Colisões de nomes DENTRO do documento (bug do hemograma) ----
+        // Laudos com seções de materiais diferentes (Sangue, Urina, Fezes)
+        // repetem o mesmo analito com valores diferentes: "Glicose" do sangue
+        // (ex.: 92 mg/dL) e "Glicose: Normal" da urina; "Hemácias" do
+        // hemograma e "Hemácias 0.400 /mL" do sedimento. Gravar pela chave
+        // crua do nome sobrescrevia o resultado do SANGUE com o da urina —
+        // perda de dado real e valor sem sentido no painel. Regra: o item
+        // canônico da colisão (valor numérico e/ou de sangue) mantém o nome
+        // impresso e atualiza o histórico; os demais ganham sufixo com o
+        // material/seção de origem.
+        const isNumericValue = (v) => {
+          const s = String(v == null ? '' : v)
+            .trim()
+            .replace(/\s+/g, '')
+          return /^-?\d{1,3}(?:\.\d{3})*(?:,\d+)?$/.test(s) || /^-?\d+(?:[.,]\d+)?$/.test(s)
+        }
+        const looksBlood = (bio) =>
+          /sang|soro|plasma/i.test(String((bio.material || '') + ' ' + (bio.exame || '')))
+        const groupsByAnalito = new Map()
+        for (let g = 0; g < progress.biomarkers.length; g++) {
+          const gKey = normalizeKey(progress.biomarkers[g].name)
+          if (!gKey) continue
+          if (!groupsByAnalito.has(gKey)) groupsByAnalito.set(gKey, [])
+          groupsByAnalito.get(gKey).push(g)
+        }
+        const collisionLabelOf = new Map() // índice -> rótulo do sufixo "(material)"
+        groupsByAnalito.forEach(function (idxs) {
+          if (idxs.length < 2) return
+          const firstName = normalizeKey(progress.biomarkers[idxs[0]].name)
+          const firstVal = String(progress.biomarkers[idxs[0]].value || '').trim()
+          const allSame = idxs.every(function (i) {
+            return String(progress.biomarkers[i].value || '').trim() === firstVal
+          })
+          // Repetições idênticas de linhas ilegíveis também colidem (duas
+          // linhas "ILEGÍVEL" de páginas diferentes não são a mesma linha).
+          if (allSame && firstName !== 'ilegivel') return
+          const scoreOf = function (i) {
+            return (
+              (isNumericValue(progress.biomarkers[i].value) ? 2 : 0) +
+              (looksBlood(progress.biomarkers[i]) ? 1 : 0)
+            )
+          }
+          let best = idxs[0]
+          for (let t = 1; t < idxs.length; t++) {
+            if (scoreOf(idxs[t]) > scoreOf(best)) best = idxs[t]
+          }
+          for (let t = 0; t < idxs.length; t++) {
+            if (idxs[t] === best) continue
+            const other = progress.biomarkers[idxs[t]]
+            const label =
+              String(other.material || '').trim() ||
+              String(other.exame || '').trim() ||
+              'seção ' + (t + 1)
+            collisionLabelOf.set(idxs[t], label)
+          }
+        })
         for (let j = 0; j < progress.biomarkers.length; j++) {
           const bio = progress.biomarkers[j]
+          // Item de seção colidente: ganha sufixo com o material de origem —
+          // nunca substitui a linha canônica (ex.: sangue) de mesmo nome.
+          if (collisionLabelOf.has(j)) {
+            bio.name = bio.name + ' (' + collisionLabelOf.get(j) + ')'
+          }
           const normKey = normalizeKey(bio.name)
           const existing = existingMap.get(normKey)
           try {
