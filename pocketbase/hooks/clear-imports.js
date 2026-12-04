@@ -2,11 +2,15 @@
 // clear-imports.js — "Limpar importações" (página Fontes, /sources).
 //
 // Ferramenta permanente de teste/higiene: apaga SOMENTE os registros de
-// IMPORTAÇÃO do usuário logado — exams com type='importacao' dele e os
-// exam_imports vinculados (via campo exam ou content_hash). NUNCA toca em:
+// IMPORTAÇÃO do usuário logado — exams com type='importacao' dele, os
+// exam_imports vinculados (via campo exam ou content_hash) e os
+// profile_biomarkers PENDENTES criados pelo fluxo de importação (pendências de
+// direcionamento: validation_status='pending' sem source_exam ou com
+// source_exam apontando para um exam type='importacao' — os "órfãos" que o
+// card de pendências de /sources lista). NUNCA toca em:
 //   - exams com type diferente de 'importacao' (exames reais do usuário);
 //   - registros de OUTROS usuários;
-//   - health_metrics, profile_biomarkers ou qualquer outra coleção.
+//   - health_metrics ou profile_biomarkers validados (dos exames reais).
 //
 // Limpar o content_hash junto é o que destrava o reenvio: o dedupe do
 // import-assist (ai_features_import.js) procura por (user, content_hash) em
@@ -17,8 +21,8 @@
 // Os fluxos Apple/Garmin NÃO sobem arquivo (só agregados em health_metrics).
 //
 // Corpo: { dry_run?: boolean } — dry_run=true só conta (prévia do diálogo).
-// Resposta: { ok, dry_run, deleted: { exams, exam_imports }, failed: [...],
-//             total_deleted, failures }
+// Resposta: { ok, dry_run, deleted: { exams, exam_imports, profile_biomarkers },
+//             failed: [...], total_deleted, failures }
 //
 // JSVM (obrigatório): helpers INLINE no callback do routerAdd — código
 // top-level do arquivo não é visível dentro do callback (pool de VM separado).
@@ -39,10 +43,11 @@ routerAdd(
     } catch (_) {}
     const dryRun = body.dry_run === true
 
-    const deleted = { exams: 0, exam_imports: 0 }
+    const deleted = { exams: 0, exam_imports: 0, profile_biomarkers: 0 }
     const failures = []
     // ids dos exams de importação deste usuário — usados para achar os
-    // exam_imports vinculados também por exam (quando o hash divergir).
+    // exam_imports vinculados também por exam (quando o hash divergir) e os
+    // profile_biomarkers que apontam para eles.
     const examIds = {}
     let examHashes = {}
 
@@ -64,14 +69,72 @@ routerAdd(
       })
     }
 
+    for (let i = 0; i < importExams.length; i++) {
+      examIds[importExams[i].get('id')] = true
+      const h = String(importExams[i].get('content_hash') || '')
+      if (h) examHashes[h] = true
+    }
+
+    // helper local: profile_biomarkers de IMPORTAÇÃO do usuário — os "órfãos".
+    // São: (a) qualquer biomarcador com source_exam apontando para um exam
+    // type='importacao' (ex.: o exame de importação antigo já apagável) e
+    // (b) pendências de direcionamento sem source_exam (validation_status=
+    // 'pending') criadas pelos fluxos Apple/Garmin sem data — reenviar o
+    // arquivo as recria, então apagar aqui não perde dado definitivo.
+    // Biomarcadores VALIDADOS de exames reais nunca entram (source_exam deles
+    // aponta para exams type != 'importacao').
+    const findImportBiomarkers = function () {
+      const out = []
+      // (a) apontando para exams de importação
+      try {
+        const byExam = $app.findRecordsByFilter(
+          'profile_biomarkers',
+          "user = {:u} && source_exam != ''",
+          '-created',
+          0,
+          0,
+          { u: auth.id },
+        )
+        for (let i = 0; i < byExam.length; i++) {
+          const se = byExam[i].get('source_exam')
+          const seId = se && se.id ? se.id : String(se || '')
+          if (examIds[seId]) out.push(byExam[i])
+        }
+      } catch (_) {}
+      // (b) pendências sem source_exam (ou com referência quebrada — exam já
+      // apagado em rodada anterior, que não casa no (a) nem é exame real).
+      try {
+        const loose = $app.findRecordsByFilter(
+          'profile_biomarkers',
+          "user = {:u} && validation_status = 'pending'",
+          '-created',
+          0,
+          0,
+          { u: auth.id },
+        )
+        for (let i = 0; i < loose.length; i++) {
+          const se = loose[i].get('source_exam')
+          const seId = se && se.id ? se.id : String(se || '')
+          if (!seId) {
+            out.push(loose[i])
+            continue
+          }
+          if (examIds[seId]) continue // já coberto no (a)
+          // exam desconhecido: se ainda existe e NÃO é importação, é exame
+          // real — não toca; se não existe (referência quebrada), é órfão.
+          let t = null
+          try {
+            t = String($app.findRecordById('exams', seId).get('type') || '')
+          } catch (_) {}
+          if (t === null || t === 'importacao') out.push(loose[i])
+        }
+      } catch (_) {}
+      return out
+    }
+
     if (dryRun) {
-      // Prévia: conta também os exam_imports vinculados, sem apagar nada.
+      // Prévia: conta também os exam_imports e biomarcadores vinculados.
       let linked = 0
-      for (let i = 0; i < importExams.length; i++) {
-        examIds[importExams[i].get('id')] = true
-        const h = String(importExams[i].get('content_hash') || '')
-        if (h) examHashes[h] = true
-      }
       try {
         const imps = $app.findRecordsByFilter('exam_imports', 'user = {:u}', '-created', 0, 0, {
           u: auth.id,
@@ -83,6 +146,10 @@ routerAdd(
           if (examIds[examId] || (h && examHashes[h])) linked++
         }
       } catch (_) {}
+      let pendingBio = 0
+      try {
+        pendingBio = findImportBiomarkers().length
+      } catch (_) {}
       console.log(
         'clear-imports: DRY RUN usuário ' +
           auth.id +
@@ -90,14 +157,20 @@ routerAdd(
           importExams.length +
           ' exam(ns) de importação, ' +
           linked +
-          ' exam_imports vinculado(s)',
+          ' exam_imports vinculado(s), ' +
+          pendingBio +
+          ' profile_biomarkers de importação',
       )
       return e.json(200, {
         ok: true,
         dry_run: true,
-        deleted: { exams: importExams.length, exam_imports: linked },
+        deleted: {
+          exams: importExams.length,
+          exam_imports: linked,
+          profile_biomarkers: pendingBio,
+        },
         failed: [],
-        total_deleted: importExams.length + linked,
+        total_deleted: importExams.length + linked + pendingBio,
         failures: [],
       })
     }
@@ -185,6 +258,22 @@ routerAdd(
           }
         }
       } catch (_) {}
+
+      // ---------- 3. profile_biomarkers de importação (pendências + órfãos) ----------
+      // Antes de apagar os exams: o filtro usa os ids coletados acima. Quando
+      // o source_exam aponta para um exam já apagado em rodada anterior, sobra
+      // o caso (a2): referência quebrada — tratado pela busca por validation_status.
+      try {
+        const bios = findImportBiomarkers()
+        for (let i = 0; i < bios.length; i++) {
+          try {
+            $app.delete(bios[i])
+            deleted.profile_biomarkers++
+          } catch (delErr) {
+            failures.push('profile_biomarkers/' + bios[i].get('id') + ': ' + delErr.message)
+          }
+        }
+      } catch (_) {}
     } catch (err) {
       return e.json(500, {
         error: 'Falha ao apagar as importações: ' + err.message,
@@ -192,15 +281,17 @@ routerAdd(
       })
     }
 
-    const total = deleted.exams + deleted.exam_imports
+    const total = deleted.exams + deleted.exam_imports + deleted.profile_biomarkers
     console.log(
       'clear-imports: usuário ' +
         auth.id +
         ' — ' +
         deleted.exams +
-        ' exam(ns) de importação e ' +
+        ' exam(ns) de importação, ' +
         deleted.exam_imports +
-        ' exam_imports apagado(s)' +
+        ' exam_imports e ' +
+        deleted.profile_biomarkers +
+        ' profile_biomarkers de importação apagado(s)' +
         (failures.length > 0 ? ' | falhas: ' + failures.join(' ; ') : ''),
     )
 

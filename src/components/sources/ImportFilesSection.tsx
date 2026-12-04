@@ -352,12 +352,19 @@ export function ImportFilesSection() {
         const cats = Object.entries(res.per_category)
           .map(([k, v]) => `${k}: ${v}`)
           .join(', ')
+        const pendMsg =
+          res.pending > 0
+            ? ` — ${res.pending} valor(es) sem data aguardando direcionamento em Fontes`
+            : ''
         patchEntry(localId, {
           stage: 'done',
-          progressMsg: `Garmin Connect importado — ${res.created} dias criados, ${res.updated} atualizados${cats ? ` (${cats})` : ''}.`,
+          progressMsg: `Garmin Connect importado — ${res.created} dias criados, ${res.updated} atualizados${cats ? ` (${cats})` : ''}${pendMsg}.`,
         })
         toast.success(
-          `Garmin Connect importado: ${res.created} dias criados, ${res.updated} atualizados. Veja em Métricas e Painel.`,
+          `Garmin Connect importado: ${res.created} dias criados, ${res.updated} atualizados.` +
+            (res.pending > 0
+              ? ` ${res.pending} valor(es) sem data ficaram em "pendências de direcionamento" logo abaixo — escolha onde inseri-los.`
+              : ' Veja em Métricas e Painel.'),
         )
       } catch (err: any) {
         console.error('[ImportFilesSection] import Garmin falhou:', err)

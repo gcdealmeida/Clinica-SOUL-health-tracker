@@ -1,3 +1,4 @@
+import pb from '@/lib/pocketbase/client'
 import type { AppleDailyEntry } from './appleHealthImport'
 import { uploadAppleHealthEntries } from './appleHealthImport'
 
@@ -21,6 +22,11 @@ import { uploadAppleHealthEntries } from './appleHealthImport'
  *    estresse, sono_horas...).
  *
  * O upload reutiliza o endpoint do Apple (upsert por usuário+categoria+dia).
+ * Entradas SEM data (resumo mensal, "Jan 2026,Corrida,16") seguem pelo MESMO
+ * endpoint, no ramo "categoria conhecida e sem data" do apple_health_import.js:
+ * viram profile_biomarkers validation_status='pending' — o card de pendências
+ * de /sources deixa o usuário escolher o destino, em vez de cair em "Outros
+ * Marcadores" ou virar exame aguardando revisão.
  */
 
 /** Cabeçalho do CSV de ATIVIDADES (linha é um treino). */
@@ -245,6 +251,8 @@ export interface GarminImportResult {
   per_category: Record<string, number>
   rows: number
   days: number
+  /** Entradas sem data gravadas como pendências de direcionamento em /sources. */
+  pending: number
   unmapped: GarminUnmappedItem[]
 }
 
@@ -480,6 +488,36 @@ export async function parseAndUploadGarminCsv(
     onProgress?.(`Enviando ${entries.length} resumos diários do Garmin...`)
     res = await uploadAppleHealthEntries(entries, undefined, 'garmin_csv')
   }
+
+  // Ponte para o card de pendências: entradas sem data (resumo mensal) vão ao
+  // MESMO endpoint do Apple — o ramo "sem data" do hook grava cada valor como
+  // profile_biomarker pendente (validation_status='pending', sem date), que o
+  // card de /sources lista para o usuário direcionar. Categoria 'atividade' é
+  // só a ESTIMATIVA de roteamento: o destino final é escolhido em /sources.
+  let pending = 0
+  if (unmapped.length > 0) {
+    onProgress?.(`Enviando ${unmapped.length} valor(es) sem data para direcionamento em Fontes...`)
+    const pendEntries = unmapped.map((u) => ({
+      category: 'atividade',
+      name: u.activity || 'Valor sem data (Garmin)',
+      value: u.value,
+      unit: 'vezes',
+      label:
+        'Garmin Connect' +
+        (u.activity ? `: ${u.activity}` : '') +
+        (u.period ? ` — ${u.period}` : '') +
+        ` (${u.filename})`,
+    }))
+    const PEND_BATCH = 150
+    for (let i = 0; i < pendEntries.length; i += PEND_BATCH) {
+      const batch = pendEntries.slice(i, i + PEND_BATCH)
+      const pendRes: any = await pb.send('/backend/v1/health/apple/import', {
+        method: 'POST',
+        body: JSON.stringify({ entries: batch, source: 'garmin_csv' }),
+      })
+      pending += Number(pendRes?.pending || 0)
+    }
+  }
   return {
     ok: true,
     created: res.created,
@@ -487,6 +525,7 @@ export async function parseAndUploadGarminCsv(
     per_category: res.per_category,
     rows,
     days: entries.length,
+    pending,
     unmapped,
   }
 }

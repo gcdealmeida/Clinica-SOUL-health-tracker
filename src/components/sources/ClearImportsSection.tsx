@@ -51,7 +51,9 @@ export default function ClearImportsSection() {
       const result = await clearImportsExecute()
       const ex = result?.deleted?.exams ?? 0
       const im = result?.deleted?.exam_imports ?? 0
-      if (ex === 0 && im === 0) {
+      const bio = result?.deleted?.profile_biomarkers ?? 0
+      const bioMsg = bio > 0 ? ` e ${bio} valor(es) pendente(s)/órfão(s) de importação` : ''
+      if (ex === 0 && im === 0 && bio === 0) {
         toast.info('Nada para limpar — você não possui importações registradas.')
       } else if (result?.failures?.length) {
         toast.error(
@@ -59,11 +61,12 @@ export default function ClearImportsSection() {
         )
       } else {
         toast.success(
-          `${ex} importação(ões) e ${im} registro(s) da fila removidos. Agora você pode reenviar os arquivos sem bloqueio de duplicados.`,
+          `${ex} importação(ões)${bioMsg} removidos. Agora você pode reenviar os arquivos sem bloqueio de duplicados.`,
         )
       }
       setOpen(false)
-      // Atualiza a lista de exames/arquivos e o estado da fila na mesma página.
+      // Atualiza a lista de exames/arquivos, a fila e o card de pendências
+      // (biomarcadores de importação apagados) na mesma página.
       window.dispatchEvent(new CustomEvent('soul:imports-cleared'))
     } catch (err: unknown) {
       console.error('Falha ao limpar importações:', err)
@@ -77,6 +80,7 @@ export default function ClearImportsSection() {
 
   const previewExams = preview?.deleted?.exams ?? 0
   const previewImports = preview?.deleted?.exam_imports ?? 0
+  const previewBios = preview?.deleted?.profile_biomarkers ?? 0
 
   return (
     <Card>
@@ -86,9 +90,10 @@ export default function ClearImportsSection() {
           Limpar importações
         </CardTitle>
         <CardDescription>
-          Remove apenas os arquivos de importação (Apple Health, Garmin e exames enviados como
-          importação) da sua conta, para você reenviá-los do zero. Seus exames reais, medições e
-          biomarcadores não são afetados.
+          Remove apenas os registros de importação (Apple Health, Garmin e exames enviados como
+          importação) da sua conta, para você reenviá-los do zero — incluindo os valores
+          pendentes/órfãos que aparecem no card de direcionamento. Seus exames reais, medições e
+          biomarcadores validados não são afetados.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -106,7 +111,7 @@ export default function ClearImportsSection() {
               <div className="space-y-2 text-sm">
                 <p>
                   {preview
-                    ? `Serão apagados ${previewExams} importação(ões) e ${previewImports} registro(s) da fila de importação da sua conta.`
+                    ? `Serão apagados ${previewExams} importação(ões), ${previewImports} registro(s) da fila de importação e ${previewBios} valor(es) pendente(s)/órfão(s) de importação da sua conta.`
                     : 'Carregando suas importações…'}
                 </p>
                 <p className="text-xs text-muted-foreground">

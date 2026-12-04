@@ -13,7 +13,7 @@ import pb from '@/lib/pocketbase/client'
 export interface ClearImportsResult {
   ok: boolean
   dry_run: boolean
-  deleted: { exams: number; exam_imports: number }
+  deleted: { exams: number; exam_imports: number; profile_biomarkers?: number }
   failed: string[]
   total_deleted: number
   failures: string[]
