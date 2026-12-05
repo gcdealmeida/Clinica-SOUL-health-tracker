@@ -384,6 +384,139 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     }
   }
 
+  // ---- ETAPA B: texto do PDF ARQUIVADO, extraído NO SERVIDOR ----
+  // O cliente NÃO envia pdf_text; o runner extrai o texto do arquivo arquivado
+  // (exams.file) antes do PRIMEIRO lote e guarda em progress.pdf_text. O
+  // runtime JSVM não tem `npm:unpdf` (import estilo Deno): o equivalente
+  // nativo disponível é $documents.toMarkdown, que lê o PDF do storage do
+  // registro e devolve a camada de texto (GFM, tabelas preservadas).
+  const extractArchivedPdfText = (exam, progress) => {
+    if (typeof progress.pdf_text_state === 'string' && progress.pdf_text_state) return
+    const clientText = typeof progress.pdf_text === 'string' ? progress.pdf_text : ''
+    if (clientText.trim().length > 0) {
+      // Fluxo antigo (ninguém envia, mas mantido): texto já presente vence.
+      progress.pdf_text_state = 'ok'
+      return
+    }
+    const fileName = String(exam.getString('file') || '')
+    const fileType = String(exam.getString('file_type') || '').toLowerCase()
+    const isPdf = /\.pdf$/i.test(fileName) || fileType.indexOf('pdf') !== -1
+    if (!fileName || !isPdf) {
+      // Sem PDF arquivado (importação de texto, fotos, exames antigos sem
+      // arquivo): a conferência não roda — comportamento antigo, sem marcar
+      // nem bloquear nada.
+      progress.pdf_text_state = 'none'
+      return
+    }
+    try {
+      // Assinatura provada neste runtime (migration 0012).
+      const md = $documents.toMarkdown({
+        collection: 'exams',
+        record: exam.id,
+        file: fileName,
+      })
+      const text = String((md && md.markdown) || '')
+      if ((md && md.truncated) || text.trim().length < 200) {
+        // PDF ESCANEADO (sem camada de texto) ou conversão truncada: NÃO
+        // reprovar nada — os itens serão marcados "conferir na imagem".
+        progress.pdf_text_state = 'scanned'
+        progress.pdf_text = ''
+        console.log(
+          'examAnalysisRunner: exame ' +
+            exam.id +
+            ' — PDF sem texto utilizável (escaneado/truncado); itens serão marcados "conferir na imagem"',
+        )
+        return
+      }
+      progress.pdf_text = text.trim().slice(0, 600000)
+      progress.pdf_text_state = 'ok'
+      console.log(
+        'examAnalysisRunner: exame ' +
+          exam.id +
+          ' — texto do PDF arquivado extraído no servidor (' +
+          progress.pdf_text.length +
+          ' chars) para a conferência letra por letra',
+      )
+    } catch (err) {
+      // 422 = OCR é necessário (escaneado) → mesma regra do escaneado.
+      if ((err && err.status === 422) || /OCR/i.test(String(err && err.message))) {
+        progress.pdf_text_state = 'scanned'
+        progress.pdf_text = ''
+        console.log(
+          'examAnalysisRunner: exame ' +
+            exam.id +
+            ' — PDF sem camada de texto (OCR necessário); itens serão marcados "conferir na imagem"',
+        )
+        return
+      }
+      // Falha inesperada: sem texto, a conferência não roda (nunca bloqueia).
+      progress.pdf_text_state = 'none'
+      console.log(
+        'examAnalysisRunner: exame ' +
+          exam.id +
+          ' — falha ao extrair texto do PDF arquivado (conferência desativada): ' +
+          (err && err.message ? err.message : String(err)),
+      )
+    }
+  }
+
+  // Normalização da CONFERÊNCIA (não é a mesma do dedupe): preserva dígitos,
+  // ponto/vírgula e sinais < > ≤ ≥, remove escapes de markdown, espaços
+  // extras e diferença de caixa. O valor permanece VERBATIM — só o ruído de
+  // formatação é ignorado.
+  const conferenciaNorm = (s) =>
+    String(s == null ? '' : s)
+      .replace(/\\([\\<>*_\[\]#|~'"(){}-])/g, '$1')
+      .replace(/[\u00a0\u2007\u202f]/g, ' ')
+      .replace(/≤/g, '<=')
+      .replace(/≥/g, '>=')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim()
+
+  /**
+   * Conferência letra por letra: o valor transcrito precisa existir verbatim
+   * (após normalizar ruído) em uma linha do texto do PDF que contenha o nome
+   * do parâmetro. Fallbacks: o trecho original (trecho_fonte) presente no
+   * texto; por fim, o valor em qualquer lugar do texto. Só é REPROVADO o
+   * valor que não existe em NENHUM lugar do texto extraído.
+   * Retorna { ok, via } — nunca altera o valor.
+   */
+  const conferirValorNoTexto = (ctx, analito, valor, trecho) => {
+    const valN = conferenciaNorm(valor)
+    if (!valN) return { ok: true, via: 'vazio' }
+    const valLower = String(valor || '').toLowerCase()
+    if (/^ileg/.test(valLower)) return { ok: true, via: 'ilegivel' }
+    // "NÃO CONSTA" é transcrição legítima de informação ausente — não reprova.
+    if (/n[aã]o\s+consta/.test(valLower)) return { ok: true, via: 'nao_consta' }
+    if (!ctx.textN) return { ok: true, via: 'sem_texto' }
+    const valCompact = valN.replace(/\s+/g, '')
+    // 1) Linha contendo o nome do parâmetro contendo o valor (com e sem
+    //    espaços — a extração quebra células com espaço depois da vírgula).
+    const nameN = conferenciaNorm(analito)
+    if (nameN && nameN.length >= 3 && Array.isArray(ctx.lines)) {
+      for (let i = 0; i < ctx.lines.length; i++) {
+        const line = ctx.lines[i]
+        if (line.indexOf(nameN) === -1) continue
+        if (line.indexOf(valN) !== -1 || line.replace(/\s+/g, '').indexOf(valCompact) !== -1) {
+          return { ok: true, via: 'linha' }
+        }
+      }
+    }
+    // Fallback: o trecho original transcrito pela IA existe no texto e
+    // contém o valor.
+    const trechoN = trecho ? conferenciaNorm(trecho) : ''
+    if (trechoN && ctx.textN.indexOf(trechoN) !== -1 && trechoN.indexOf(valN) !== -1) {
+      return { ok: true, via: 'trecho' }
+    }
+    // Último recurso: o valor existe verbatim em outro lugar do texto
+    // (célula quebrada em linhas, tabela remontada etc.).
+    if (ctx.textN.indexOf(valN) !== -1 || ctx.textCompact.indexOf(valCompact) !== -1) {
+      return { ok: true, via: 'texto' }
+    }
+    return { ok: false, via: 'ausente' }
+  }
+
   let queued = []
   try {
     queued = $app.findRecordsByFilter(
@@ -487,6 +620,33 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     if (!Array.isArray(progress.supplementary)) progress.supplementary = []
     if (typeof progress.attempts !== 'number') progress.attempts = 0
     const isImport = progress.origin === 'import'
+
+    // ---- ETAPA B: ANTES do primeiro lote, extrai o texto do PDF ARQUIVADO ----
+    // (uma vez por exame, guardado em progress.pdf_text; ver
+    // extractArchivedPdfText mais acima). Falha aqui NUNCA mata a análise.
+    try {
+      extractArchivedPdfText(exam, progress)
+    } catch (errPdf) {
+      console.log(
+        'examAnalysisRunner: extração de texto do PDF arquivado falhou (análise segue): ' +
+          (errPdf && errPdf.message ? errPdf.message : String(errPdf)),
+      )
+      progress.pdf_text_state = 'none'
+    }
+
+    // ---- Contexto da conferência letra por letra ----
+    // Com texto (ok): linhas que contêm o nome do parâmetro para a verificação
+    // da linha. PDF escaneado (scanned): os itens são marcados "conferir na
+    // imagem" em vez de verificados. Sem texto (none): conferência não roda.
+    const pdfTextAvailable = typeof progress.pdf_text === 'string' && progress.pdf_text.length > 0
+    const pdfScanned = progress.pdf_text_state === 'scanned'
+    const conferenciaCtx = { textN: '', textCompact: '', lines: [] }
+    if (pdfTextAvailable) {
+      conferenciaCtx.textN = conferenciaNorm(progress.pdf_text)
+      conferenciaCtx.textCompact = conferenciaCtx.textN.replace(/\s+/g, '')
+      // Linhas (normalizadas) do texto, para localizar a linha do parâmetro.
+      conferenciaCtx.lines = conferenciaCtx.textN.split('\n')
+    }
 
     // ---- Processa até MAX_BATCHES_PER_TICK lotes ----
     let consolidated = false
@@ -812,6 +972,21 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
           const trecho = r.trecho_fonte != null ? String(r.trecho_fonte).trim() : ''
           if (!analito && !valor && !trecho) continue
           const valorUpper = valor.toUpperCase()
+          // ---- Etapa B: conferência letra por letra ----
+          // Só roda com texto extraído do PDF arquivado (progress.pdf_text).
+          // PDF escaneado (scanned): NÃO reprova nada — marca "conferir na
+          // imagem". Valor REPROVADO (não existe em nenhum lugar do texto) vai
+          // para progress.ilegiveis com motivo — o valor NUNCA é alterado.
+          let conferido = null
+          let conferirNaImagem = false
+          if (pdfScanned) {
+            conferirNaImagem = true
+          } else if (pdfTextAvailable) {
+            const verdict = conferirValorNoTexto(conferenciaCtx, analito, valor, trecho)
+            conferido = verdict.ok
+          }
+          const itemPage =
+            r.pagina != null && r.pagina !== '' ? r.pagina : isTextBatch ? batchStart + k + 1 : null
           progress.biomarkers.push({
             exame: nomeExame,
             data_coleta: ex.data_coleta != null ? String(ex.data_coleta).trim() : '',
@@ -827,15 +1002,26 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
             sinalizacao: r.sinalizacao != null ? String(r.sinalizacao).trim() : '',
             anteriores:
               r.resultados_anteriores != null ? String(r.resultados_anteriores).trim() : '',
-            page:
-              r.pagina != null && r.pagina !== ''
-                ? r.pagina
-                : isTextBatch
-                  ? batchStart + k + 1
-                  : null,
+            page: itemPage,
             evidence: trecho,
             ilegivel: valorUpper.indexOf('ILEG') === 0,
+            conferido: conferido,
+            conferir_na_imagem: conferirNaImagem,
           })
+          if (conferido === false) {
+            if (!Array.isArray(progress.ilegiveis)) progress.ilegiveis = []
+            progress.ilegiveis.push({
+              pagina: itemPage,
+              descricao:
+                'Conferência letra por letra: valor "' +
+                valor +
+                '" de "' +
+                (analito || '?') +
+                '" não foi encontrado no texto do documento (página ' +
+                (itemPage != null ? itemPage : '?') +
+                ').',
+            })
+          }
         }
       }
       const laudoList = Array.isArray(parsed.laudos_textuais) ? parsed.laudos_textuais : []
@@ -1168,6 +1354,26 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
                       ') — edite o valor manualmente ou rejeite para ir a Informações complementares.',
                   )
                 }
+                // Etapa B: valor REPROVADO pela conferência (não existe no texto
+                // do PDF) nasce bloqueado como ilegível, com o motivo.
+                else if (bio.conferido === false) {
+                  newRec.set('validation_status', 'uncertain')
+                  newRec.set(
+                    'uncertainty_reason',
+                    'ILEGÍVEL — a conferência letra por letra não encontrou o valor "' +
+                      String(bio.value || '') +
+                      '" no texto do documento. Confirme vendo a imagem do laudo, edite manualmente ou rejeite.',
+                  )
+                }
+                // Etapa B: PDF sem texto (escaneado) — NÃO reprova; pede
+                // conferência visual na imagem do laudo.
+                else if (bio.conferir_na_imagem) {
+                  newRec.set('validation_status', 'uncertain')
+                  newRec.set(
+                    'uncertainty_reason',
+                    'CONFERIR NA IMAGEM — o PDF não tem texto extraível (provavelmente escaneado); confirme o valor vendo a imagem do laudo.',
+                  )
+                }
                 newRec.set(
                   'raw_content',
                   JSON.stringify({
@@ -1179,7 +1385,7 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
                 // sinaliza para revisão (não sobrescreve silenciosamente).
                 // NUNCA sobrescreve o motivo de ILEGÍVEL (ilegível vence).
                 const dupOf = dupMap.get(normalizeKey(bio.name))
-                if (dupOf && !bio.ilegivel) {
+                if (dupOf && !bio.ilegivel && bio.conferido !== false) {
                   dupCount++
                   newRec.set('validation_status', 'uncertain')
                   const prev = String(dupOf.getString('value') || '')
@@ -1461,6 +1667,10 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
           if (collisionLabelOf.has(j)) {
             bio.name = bio.name + ' (' + collisionLabelOf.get(j) + ')'
           }
+          // Etapa B: valor REPROVADO pela conferência letra por letra nunca
+          // vai para profile_biomarkers — já foi para progress.ilegiveis na
+          // acumulação do lote (aparece em Informações complementares).
+          if (bio.conferido === false) continue
           const normKey = normalizeKey(bio.name)
           const existing = existingMap.get(normKey)
           try {
@@ -1485,6 +1695,15 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
               )
               existing.set('evidence', String(bio.evidence || bio.raw_line || ''))
               existing.set('processing_date', new Date().toISOString())
+              // Etapa B: PDF escaneado (sem texto) — NÃO reprova; marca para
+              // conferência visual na imagem do laudo.
+              if (bio.conferir_na_imagem) {
+                existing.set('validation_status', 'uncertain')
+                existing.set(
+                  'uncertainty_reason',
+                  'CONFERIR NA IMAGEM — o PDF não tem texto extraível (provavelmente escaneado); confirme o valor vendo a imagem do laudo.',
+                )
+              }
               $app.save(existing)
               updatedCount++
             } else {
@@ -1503,6 +1722,15 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
               newRec.set('source_page', bio.page != null && bio.page !== '' ? String(bio.page) : '')
               newRec.set('evidence', String(bio.evidence || bio.raw_line || ''))
               newRec.set('processing_date', new Date().toISOString())
+              // Etapa B: PDF escaneado — marca "conferir na imagem" em vez de
+              // reprovar (mesmo contrato do caminho de importação).
+              if (bio.conferir_na_imagem) {
+                newRec.set('validation_status', 'uncertain')
+                newRec.set(
+                  'uncertainty_reason',
+                  'CONFERIR NA IMAGEM — o PDF não tem texto extraível (provavelmente escaneado); confirme o valor vendo a imagem do laudo.',
+                )
+              }
               $app.save(newRec)
               createdCount++
               existingMap.set(normKey, newRec)
