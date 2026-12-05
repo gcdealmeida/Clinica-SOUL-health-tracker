@@ -142,6 +142,13 @@ routerAdd(
       // Importação inteligente: preserva o flag no progresso (o runner lê
       // analysis_progress, não o corpo da requisição).
       if (isImport && progress.origin !== 'import') progress.origin = 'import'
+      // ETAPA B: camada de TEXTO do PDF enviada pelo cliente (no 1º pedaço,
+      // extraída com o mesmo PDF.js da renderização). O runner usa este texto
+      // para a conferência letra por letra dos valores transcritos. PDFs
+      // escaneados não enviam pdf_text — a conferência não roda para eles.
+      if (data && typeof data.pdf_text === 'string' && data.pdf_text.length > 0) {
+        progress.pdf_text = data.pdf_text.slice(0, 600000)
+      }
       if (totalPages > 0) progress.total_pages = totalPages
       // O campo analysis_progress é JSON (maxSize 4MB, migration 0045):
       // serializar SEMPRE como string JSON — gravar objeto cru faz o
