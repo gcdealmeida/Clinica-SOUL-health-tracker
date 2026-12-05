@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,6 +15,9 @@ import {
   Image as ImageIcon,
   FileWarning,
   ExternalLink,
+  Minus,
+  Plus,
+  Maximize,
   X,
 } from 'lucide-react'
 import {
@@ -24,13 +27,18 @@ import {
   type ExamArchiveEntry,
   type ExamFileKind,
 } from '@/services/examArchive'
+import { PdfCanvasPager } from './PdfCanvasPager'
+import { useViewerZoom } from './useViewerZoom'
 
 /**
- * Visualizador de exame dentro do app (Passo 1 do novo fluxo de exames):
- * - PDF e imagem renderizam inline (iframe/objeto para PDF, img para imagem);
+ * Visualizador de exame dentro do app:
+ * - PDF é DESENHADO com PDF.js em canvas (SEM iframe/embed/data:) — o Chrome do
+ *   Android bloqueia PDF aberto dentro de iframe e não tem leitor embutido;
+ * - imagem busca o blob (token de sessão), mostra em <img> com URL local
+ *   (URL.createObjectURL) e libera a memória com revokeObjectURL ao fechar;
  * - Word e outros formatos não têm preview — mostra aviso + Baixar/Compartilhar;
  * - "Baixar/Compartilhar": Web Share API (nível 2, com arquivos) quando o
- *   dispositivo suporta; fallback download direto.
+ *   dispositivo suporta; fallback download direto. Fluxo intacto da v0.0.175.
  */
 
 interface ExamViewerProps {
@@ -46,17 +54,26 @@ function fileIcon(kind: ExamFileKind) {
 }
 
 export function ExamViewer({ exam, open, onOpenChange }: ExamViewerProps) {
+  const [blob, setBlob] = useState<Blob | null>(null)
+  /** Bytes do PDF (transferíveis para o PdfCanvasPager), lidos do blob uma vez. */
+  const [pdfData, setPdfData] = useState<ArrayBuffer | null>(null)
   const [blobUrl, setBlobUrl] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sharing, setSharing] = useState(false)
+  const zoomCtl = useViewerZoom()
+  // Guarda a URL criada para o <img> — liberada no unmount/fecho do dialog.
+  const objectUrlRef = useRef<string | null>(null)
 
   const kind = exam ? fileKindOf(exam) : 'other'
 
   useEffect(() => {
     if (!open || !exam || !exam.file) {
+      setBlob(null)
       setBlobUrl(null)
+      setPdfData(null)
       setError(null)
+      zoomCtl.resetZoom()
       return
     }
     // PDF e imagem carregam o blob (com token de sessão) e mostram inline.
@@ -64,16 +81,32 @@ export function ExamViewer({ exam, open, onOpenChange }: ExamViewerProps) {
       setError(null)
       return
     }
-    let revoked: string | null = null
     let alive = true
     setLoading(true)
     setError(null)
+    zoomCtl.resetZoom()
     examArchiveService
       .blobOf(exam)
-      .then((blob) => {
+      .then((b) => {
         if (!alive) return
-        revoked = URL.createObjectURL(blob)
-        setBlobUrl(revoked)
+        setBlob(b)
+        if (kind === 'pdf') {
+          return b
+            .arrayBuffer()
+            .then((buf) => {
+              if (alive) setPdfData(buf)
+            })
+            .catch((e) => {
+              if (!alive) return
+              console.error('[ExamViewer] falha ao ler os bytes do PDF:', e)
+              setError('Não foi possível ler os bytes do PDF no navegador.')
+            })
+        }
+        if (kind === 'image') {
+          const url = URL.createObjectURL(b)
+          objectUrlRef.current = url
+          setBlobUrl(url)
+        }
       })
       .catch((err) => {
         if (!alive) return
@@ -86,9 +119,15 @@ export function ExamViewer({ exam, open, onOpenChange }: ExamViewerProps) {
       })
     return () => {
       alive = false
-      if (revoked) URL.revokeObjectURL(revoked)
+      if (objectUrlRef.current) {
+        URL.revokeObjectURL(objectUrlRef.current)
+        objectUrlRef.current = null
+      }
+      setBlob(null)
       setBlobUrl(null)
+      setPdfData(null)
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, exam, kind])
 
   if (!exam) return null
@@ -169,7 +208,39 @@ export function ExamViewer({ exam, open, onOpenChange }: ExamViewerProps) {
     }
   }
 
-  const FileNameLabel = archiveFileName(exam)
+  const zoomBar =
+    (kind === 'pdf' || kind === 'image') && !loading && !error && blob ? (
+      <div className="flex items-center gap-1.5 pb-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 w-7 p-0"
+          aria-label="Diminuir zoom"
+          onClick={zoomCtl.zoomOut}
+        >
+          <Minus className="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 w-7 p-0"
+          aria-label="Aumentar zoom"
+          onClick={zoomCtl.zoomIn}
+        >
+          <Plus className="h-3.5 w-3.5" />
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 px-2 text-xs gap-1"
+          aria-label="Ajustar à largura"
+          onClick={zoomCtl.resetZoom}
+        >
+          <Maximize className="h-3.5 w-3.5" />
+          {Math.round(zoomCtl.zoom * 100)}%
+        </Button>
+      </div>
+    ) : null
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -187,31 +258,56 @@ export function ExamViewer({ exam, open, onOpenChange }: ExamViewerProps) {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex-1 min-h-0 overflow-auto bg-muted/30 rounded-lg relative">
+        {zoomBar}
+
+        <div
+          ref={zoomCtl.scrollRef}
+          className="flex-1 min-h-0 overflow-auto bg-muted/30 rounded-lg relative touch-pan-y touch-pinch-zoom overscroll-contain"
+        >
           {loading ? (
             <div className="flex flex-col items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
               <Loader2 className="h-5 w-5 animate-spin text-primary" />
               Carregando arquivo…
             </div>
           ) : error ? (
-            <div className="flex flex-col items-center gap-2 py-16 px-6 text-center">
+            <div className="flex flex-col items-center gap-3 py-16 px-6 text-center">
               <FileWarning className="h-8 w-8 text-destructive/70" />
               <p className="text-sm text-destructive max-w-sm">{error}</p>
+              {exam.file ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={sharing}
+                  onClick={handleDownload}
+                  className="h-8 text-xs gap-1.5"
+                >
+                  {sharing ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Download className="h-3.5 w-3.5" />
+                  )}
+                  Baixar como alternativa
+                </Button>
+              ) : null}
             </div>
           ) : blobUrl && kind === 'image' ? (
-            <div className="flex items-center justify-center p-4">
+            // Zoom via LARGURA (não transform:scale) — o layout cresce com o
+            // zoom e a rolagem alcança as bordas da imagem ampliada.
+            <div className="p-4">
               <img
                 src={blobUrl}
                 alt={`Imagem do exame ${exam.title}`}
-                className="max-h-[60dvh] w-auto max-w-full rounded-md object-contain"
+                style={{ width: `${zoomCtl.zoom * 100}%` }}
+                className="block h-auto max-w-none rounded-md bg-white"
               />
             </div>
-          ) : blobUrl && kind === 'pdf' ? (
-            <iframe
-              src={blobUrl}
-              title={`PDF do exame ${exam.title}`}
-              className="w-full h-[65dvh] rounded-md border-0 bg-white"
-            />
+          ) : pdfData && kind === 'pdf' ? (
+            <PdfCanvasPager data={pdfData} zoom={zoomCtl.zoom} />
+          ) : blob && kind === 'pdf' ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+              Abrindo PDF…
+            </div>
           ) : kind === 'word' ? (
             <div className="flex flex-col items-center gap-2 py-16 px-6 text-center">
               <FileText className="h-8 w-8 text-muted-foreground/60" />
