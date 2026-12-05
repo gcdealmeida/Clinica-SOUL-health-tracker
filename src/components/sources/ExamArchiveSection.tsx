@@ -43,6 +43,7 @@ import {
   ExternalLink,
   ClipboardPaste,
   Paperclip,
+  Sparkles,
   TriangleAlert,
 } from 'lucide-react'
 import {
@@ -53,7 +54,14 @@ import {
   type ExamArchiveEntry,
   type ExamFileKind,
 } from '@/services/examArchive'
+import { startArchivedExamAnalysis } from '@/services/examArchiveAnalysis'
+import { startExamAnalysisWatchdog, markExamAnalysisError } from '@/services/examWatchdog'
+import { markExamAnalysisQueued, fetchExamAnalysisResult } from '@/services/examReader'
+import { progressPercent } from '@/services/examStatus'
+import type { ExamStatusSnapshot } from '@/services/examStatus'
+import { toast } from 'sonner'
 import { ExamViewer } from '@/components/sources/ExamViewer'
+import { cn } from '@/lib/utils'
 
 /**
  * Passo 1 do novo fluxo de exames — módulo "Exames" da ficha do paciente
@@ -136,6 +144,55 @@ export default function ExamArchiveSection() {
   const [pendingDelete, setPendingDelete] = useState<ExamArchiveEntry | null>(null)
   const [deleting, setDeleting] = useState(false)
 
+  // ------- análise com IA (Etapa A) -------
+  /** Exames em análise + snapshot de progresso por exame (ux igual ao fluxo
+   *  antigo de envio: card "Analisando…" + dialog de progresso). */
+  const [analyzing, setAnalyzing] = useState<Record<string, ExamStatusSnapshot>>({})
+  const [analysisError, setAnalysisError] = useState<Record<string, string>>({})
+  /** Dialog de progresso aberto para um exame específico. */
+  const [progressOpenFor, setProgressOpenFor] = useState<string | null>(null)
+  /** Pollers ativos — sobrevivem a re-render e são parados no unmount. */
+  const pollersRef = useRef<Map<string, { stop: () => void }>>(new Map())
+
+  /** Intervalo de polling e tolerância sem progresso (idênticos ao fluxo antigo). */
+  const POLL_INTERVAL_MS = 3000
+  const STALL_TIMEOUT_MS = 8 * 60 * 1000
+
+  const isAnalyzing = (examId: string) =>
+    analyzing[examId] !== undefined ||
+    exams.find((e) => e.id === examId)?.analysis_status === 'running'
+
+  const analysisErrorFor = (exam: ExamArchiveEntry): string | null => {
+    if (exam.analysis_status === 'error')
+      return exam.analysis_error || 'A leitura por IA falhou neste exame.'
+    return analysisError[exam.id] || null
+  }
+
+  const progressLinesFor = (exam: ExamArchiveEntry): string[] => {
+    const lines: string[] = []
+    const snap = analyzing[exam.id]
+    if (snap?.progress) {
+      const pct = progressPercent(snap.progress)
+      lines.push(
+        pct !== null
+          ? `Analisando... ${pct}% (${snap.progress.pages_done} de ${snap.progress.total_pages} página(s))`
+          : `Analisando... página ${snap.progress.pages_done + 1} de ${snap.progress.total_pages}`,
+      )
+    } else if (isAnalyzing(exam.id)) {
+      lines.push('Analisando — as páginas estão na fila do servidor...')
+    }
+    if (snap?.status === 'done') {
+      lines.push('Análise concluída! Confira os marcadores em Biomarcadores.')
+    } else if (snap?.status === 'error' || analysisErrorFor(exam)) {
+      lines.push(analysisErrorFor(exam) || 'A leitura por IA falhou neste exame.')
+    } else {
+      lines.push(
+        'A análise roda em segundo plano — você pode fechar este dialog e continuar usando o app.',
+      )
+    }
+    return lines
+  }
+
   const refresh = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
@@ -156,6 +213,121 @@ export default function ExamArchiveSection() {
   useEffect(() => {
     void refresh()
   }, [refresh])
+
+  /** Acompanha um exame que o SERVIDOR já está processando (status 'running'):
+   *  mesmo watchdog do fluxo antigo — nunca "Analisando…" infinito. */
+  const trackExam = useCallback(
+    (examId: string) => {
+      if (pollersRef.current.has(examId)) return
+      setAnalyzing((prev) => ({ ...prev, [examId]: prev[examId] ?? { status: 'running' } }))
+      const { promise, stop } = startExamAnalysisWatchdog(examId, {
+        intervalMs: POLL_INTERVAL_MS,
+        stallMs: STALL_TIMEOUT_MS,
+        onTick: (snap) => setAnalyzing((prev) => ({ ...prev, [examId]: snap })),
+      })
+      pollersRef.current.set(examId, { stop })
+      promise
+        .then(async (outcome) => {
+          pollersRef.current.delete(examId)
+          setAnalyzing((prev) => {
+            const next = { ...prev }
+            delete next[examId]
+            return next
+          })
+          if (outcome.kind === 'cancelled') return
+          if (outcome.kind === 'stalled') {
+            const msg =
+              'A análise demorou mais que o esperado. Clique em "Analisar com IA" para tentar novamente.'
+            await markExamAnalysisError(examId, msg)
+            setAnalysisError((prev) => ({ ...prev, [examId]: msg }))
+            toast.error(msg)
+            await refresh()
+            return
+          }
+          const snap = outcome.snapshot
+          if (snap.status === 'error') {
+            const msg = snap.error || 'A leitura por IA falhou neste exame.'
+            setAnalysisError((prev) => ({ ...prev, [examId]: msg }))
+            toast.error(msg)
+          } else {
+            try {
+              const result = await fetchExamAnalysisResult(examId)
+              if (result.biomarkers_extracted > 0) {
+                toast.success(
+                  `IA extraiu ${result.biomarkers_extracted} marcador(es) do laudo: ${result.biomarkers_created} novo(s) em Biomarcadores, ${result.biomarkers_updated} atualizado(s).`,
+                )
+              } else {
+                toast.success('Exame processado pela IA: resumo do laudo atualizado.')
+              }
+            } catch {
+              toast.success('Exame processado pela IA.')
+            }
+          }
+          await refresh()
+        })
+        .catch((err) => {
+          pollersRef.current.delete(examId)
+          setAnalyzing((prev) => {
+            const next = { ...prev }
+            delete next[examId]
+            return next
+          })
+          console.warn('watchdog da análise (arquivo) interrompido:', err)
+        })
+    },
+    [refresh],
+  )
+
+  useEffect(() => {
+    const pollers = pollersRef.current
+    return () => {
+      pollers.forEach((p) => p.stop())
+      pollers.clear()
+    }
+  }, [])
+
+  const handleAnalyzeArchived = async (exam: ExamArchiveEntry) => {
+    if (!exam.file) {
+      toast.error(
+        'Este exame não tem arquivo anexado — a análise por IA precisa do arquivo original.',
+      )
+      return
+    }
+    if (isAnalyzing(exam.id)) {
+      setProgressOpenFor(exam.id)
+      return
+    }
+    // Indicador imediato (antes mesmo do 202 voltar) + dialog de progresso.
+    trackExam(exam.id)
+    setAnalysisError((prev) => ({ ...prev, [exam.id]: '' }))
+    setProgressOpenFor(exam.id)
+    try {
+      toast.info('Leitura inteligente iniciada — processando em segundo plano...')
+      await markExamAnalysisQueued(exam.id)
+      await startArchivedExamAnalysis(exam, (msg) => toast.info(msg))
+      // Polling já em curso via trackExam — nada mais a fazer aqui.
+    } catch (err: any) {
+      // Falha ao enfileirar (rede/gateway após a escada de resolução): para o
+      // spinner e mostra erro amigável — nunca "Failed to fetch".
+      pollersRef.current.get(exam.id)?.stop()
+      pollersRef.current.delete(exam.id)
+      setAnalyzing((prev) => {
+        const next = { ...prev }
+        delete next[exam.id]
+        return next
+      })
+      const msg =
+        err?.response?.error ||
+        err?.response?.message ||
+        err?.message ||
+        'Não foi possível iniciar a análise com IA neste momento. Tente novamente.'
+      setAnalysisError((prev) => ({ ...prev, [exam.id]: String(msg) }))
+      toast.error(typeof msg === 'string' ? msg : 'Erro ao iniciar a análise com IA')
+      await refresh()
+    }
+  }
+
+  const progressExam = progressOpenFor ? exams.find((e) => e.id === progressOpenFor) || null : null
 
   const resetForm = () => {
     setMode('file')
@@ -342,6 +514,17 @@ export default function ExamArchiveSection() {
                           <Eye className="h-3.5 w-3.5" />
                           Visualizar
                         </DropdownMenuItem>
+                        <DropdownMenuItem
+                          disabled={isAnalyzing(exam.id)}
+                          onSelect={() => void handleAnalyzeArchived(exam)}
+                        >
+                          {isAnalyzing(exam.id) ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5" />
+                          )}
+                          {isAnalyzing(exam.id) ? 'Analisando…' : 'Analisar com IA'}
+                        </DropdownMenuItem>
                         {exam.source_url ? (
                           <DropdownMenuItem
                             onSelect={() =>
@@ -403,6 +586,20 @@ export default function ExamArchiveSection() {
                       variant="outline"
                       size="sm"
                       className="h-7 text-xs gap-1"
+                      onClick={() => void handleAnalyzeArchived(exam)}
+                      disabled={isAnalyzing(exam.id)}
+                    >
+                      {isAnalyzing(exam.id) ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3 w-3" />
+                      )}
+                      {isAnalyzing(exam.id) ? 'Analisando…' : 'Analisar com IA'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs gap-1"
                       onClick={() => setPendingDelete(exam)}
                     >
                       <Trash2 className="h-3 w-3" />
@@ -415,6 +612,55 @@ export default function ExamArchiveSection() {
           </div>
         )}
       </CardContent>
+
+      {/* ---------- Dialog de progresso da análise (Etapa A) ---------- */}
+      <Dialog open={!!progressOpenFor} onOpenChange={(o) => !o && setProgressOpenFor(null)}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="font-display text-lg">Analisando exame com IA</DialogTitle>
+            <DialogDescription className="text-xs">
+              {progressExam?.title || 'Exame arquivado'}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 text-sm" aria-live="polite">
+            {progressExam ? (
+              progressLinesFor(progressExam).map((line, i) => (
+                <p
+                  key={i}
+                  className={cn(
+                    'text-xs',
+                    progressExam.analysis_status === 'error'
+                      ? 'text-destructive'
+                      : 'text-muted-foreground',
+                  )}
+                >
+                  {line}
+                </p>
+              ))
+            ) : (
+              <p className="text-xs text-muted-foreground">Preparando a análise...</p>
+            )}
+            {isAnalyzing(progressOpenFor || '') ? (
+              <div className="flex items-center gap-2 pt-1">
+                <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                <span className="text-xs text-muted-foreground">
+                  Isso pode levar alguns minutos.
+                </span>
+              </div>
+            ) : null}
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 text-xs"
+              onClick={() => setProgressOpenFor(null)}
+            >
+              Fechar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ---------- Diálogo: Adicionar exame ---------- */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>

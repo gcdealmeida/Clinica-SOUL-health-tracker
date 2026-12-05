@@ -1467,6 +1467,17 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
                 'notes',
                 'Atualizado automaticamente por IA a partir do exame ' + titleHint,
               )
+              // Etapa A: rastreabilidade IGUAL à via de importação — cada
+              // resultado aponta para o exame de origem (id do registro,
+              // arquivado ou não) e guarda o trecho original do laudo de onde
+              // o valor saiu (trecho_fonte do transcritor).
+              existing.set('source_exam', exam.id)
+              existing.set(
+                'source_page',
+                bio.page != null && bio.page !== '' ? String(bio.page) : '',
+              )
+              existing.set('evidence', String(bio.evidence || bio.raw_line || ''))
+              existing.set('processing_date', new Date().toISOString())
               $app.save(existing)
               updatedCount++
             } else {
@@ -1479,6 +1490,12 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
               newRec.set('status', bio.status || 'otimo')
               newRec.set('date', examDate)
               newRec.set('notes', 'Extraído automaticamente por IA a partir do exame ' + titleHint)
+              // Etapa A: mesma rastreabilidade da via de importação (source_exam
+              // = exame de origem, evidence = trecho original do documento).
+              newRec.set('source_exam', exam.id)
+              newRec.set('source_page', bio.page != null && bio.page !== '' ? String(bio.page) : '')
+              newRec.set('evidence', String(bio.evidence || bio.raw_line || ''))
+              newRec.set('processing_date', new Date().toISOString())
               $app.save(newRec)
               createdCount++
               existingMap.set(normKey, newRec)
