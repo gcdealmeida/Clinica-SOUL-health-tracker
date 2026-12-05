@@ -25,6 +25,15 @@ const ASYNC_ENDPOINT = '/backend/v1/ai/analyze-exam-async'
 const MAX_CHUNK_CHARS = 700_000
 
 /**
+ * Teto por PÁGINA INDIVIDUAL: o runner do servidor fatia o lote por tamanho,
+ * mas se UMA página sozinha já passa do teto da requisição hook→IA, o servidor
+ * não consegue reduzir (JSVM sem canvas) — a resolução é re-renderizar no app.
+ * A pré-checagem abaixo desce a escada ANTES de enfileirar, evitando o 413 no
+ * gateway ("Request body is too large") no meio do processamento.
+ */
+const MAX_SINGLE_PAGE_CHARS = 600_000
+
+/**
  * Escada de resolução do envio assíncrono: se um pedaço for recusado
  * (413/503/falha de rede no ingress), re-renderiza TODO o documento na
  * resolução seguinte e reenvia do zero.
@@ -56,6 +65,17 @@ function chunkPages(pages: ExamPage[]): ExamPage[][] {
   }
   if (current.length > 0) chunks.push(current)
   return chunks
+}
+
+/**
+ * Pré-checagem de tamanho por página: se qualquer página renderizada sozinha
+ * excede o teto do corpo hook→IA (o servidor não consegue reduzir — JSVM sem
+ * canvas), retorna false para que o chamador desça a escada de resolução e
+ * re-renderize o documento inteiro a partir do ARQUIVO ORIGINAL (fidelidade:
+ * nunca reescala nem descarta uma página no servidor).
+ */
+function anyPageOverSingleLimit(pages: ExamPage[]): boolean {
+  return pages.some((p) => p.base64.length + 120 > MAX_SINGLE_PAGE_CHARS)
 }
 
 interface AsyncKickoffResponse {
@@ -175,6 +195,15 @@ export async function startAsyncExamAnalysis(opts: {
       const masterPages = await prepareExamPagesForAi(fileUrlOrFile, undefined, width, quality)
       if (masterPages.length === 0) {
         throw new Error('Não foi possível extrair páginas do arquivo para leitura.')
+      }
+      // Pré-checagem: página individual acima do teto hook→IA — a resolução é
+      // re-renderizar em resolução menor, não enfileirar e falhar no gateway.
+      if (anyPageOverSingleLimit(masterPages)) {
+        throw new GatewayRejection(413, {
+          error:
+            'Uma página do laudo ficou grande demais na resolução ' +
+            `${width}px. Tentando novamente em resolução menor...`,
+        })
       }
       onProgress?.(`Documento com ${masterPages.length} página(s) renderizado(s). Enfileirando...`)
       await enqueueAllPages(masterPages, examId, title, onProgress, { width, quality })

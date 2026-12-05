@@ -956,6 +956,43 @@ routerAdd(
     if (images.length > MAX_PAGES) {
       images = images.slice(0, MAX_PAGES)
     }
+    // Teto de tamanho do CORPO de UMA requisição hook→IA (chars ≈ base64+JSON):
+    // o gateway Skip AI recusa corpos grandes com 413 "Request body is too
+    // large". O app atual limita cada requisição a 1 página (~1.2MB), mas
+    // clientes antigos mandavam até 5 páginas de uma vez — o teto acha o corte
+    // que mantém o corpo abaixo do limite do gateway (uma página sozinha
+    // SEMPRE entra: se ela mesma estourar, o 503 GATEWAY_REJECTED_IMAGE abaixo
+    // pede o reenvio em resolução menor no app).
+    const MAX_AI_BODY_CHARS = 800000
+    {
+      // NUNCA descartar páginas para caber no teto: página perdida é valor
+      // faltando no laudo. Quando o corpo com TODAS as páginas passa do teto,
+      // responde 503 GATEWAY_REJECTED_IMAGE — o app re-renderiza o documento
+      // inteiro na resolução seguinte da escada e reenvia (nenhuma página é
+      // silenciosamente ignorada). Uma página sozinha sempre entra aqui: se
+      // ELA mesma estourar, a cascata abaixo falha com 413 e o mesmo 503
+      // pede o reenvio em resolução menor.
+      let bodyChars = 0
+      for (let i = 0; i < images.length; i++) {
+        bodyChars += images[i].length + 220
+        if (i > 0 && bodyChars > MAX_AI_BODY_CHARS) {
+          console.log(
+            'analyze-exam: corpo com ' +
+              images.length +
+              ' página(s) (' +
+              bodyChars +
+              ' chars) excederia o teto do gateway — pedindo reenvio em resolução menor.',
+          )
+          return e.json(503, {
+            error:
+              'O corpo da requisição com ' +
+              images.length +
+              ' páginas excede o limite do serviço de IA. Reenviando em resolução menor.',
+            code: 'GATEWAY_REJECTED_IMAGE',
+          })
+        }
+      }
+    }
 
     // Modo lote parcial: o app envia o laudo em várias requisições (uma por
     // grupo de páginas). Em lotes intermediários (partial_batch=true) a IA

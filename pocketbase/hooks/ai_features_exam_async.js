@@ -199,6 +199,19 @@ routerAdd(
 cronAdd('examAnalysisRunner', '* * * * *', () => {
   const MAX_PAGES = 5
   const MAX_BATCHES_PER_TICK = 4
+  // Teto de tamanho do CORPO de UMA requisição hook→IA (chars ≈ base64+JSON).
+  // O gateway Skip AI recusa corpos grandes com 413 "Request body is too
+  // large" — o lote antigo juntava até MAX_PAGES páginas de 1536px num único
+  // $ai.chat e laudos escaneados estouravam o limite ("skip-ai 413" no erro
+  // do exame). O cap é aplicado AQUI, ao fatiar o lote: o cliente limita só
+  // o pedaço cliente→hook, que é outro corpo.
+  const MAX_AI_BATCH_CHARS = 800000
+  // Piso do teto ADAPTATIVO: um 413 do gateway divide o teto pela metade (até
+  // este piso) e reprocessa o MESMO intervalo no tick seguinte — sem perder
+  // progresso e sem gastar tentativas (413 é determinístico, não transitório).
+  // Abaixo do piso, uma página sozinha grande demais não é resolvível no
+  // servidor (JSVM não tem canvas) e o exame falha com a mensagem real.
+  const MIN_AI_BATCH_CHARS = 120000
   const STALE_MS = 20 * 60 * 1000
   const EMPTY_STALE_MS = 2 * 60 * 1000
 
@@ -473,7 +486,34 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     for (let batch = 0; batch < MAX_BATCHES_PER_TICK; batch++) {
       if (progress.pages_done >= pages.length) break
       const batchStart = progress.pages_done
-      const batchPages = pages.slice(batchStart, batchStart + MAX_PAGES)
+      // Fatia o lote por Nº de páginas E por tamanho do corpo: cada requisição
+      // $ai.chat precisa ficar abaixo do teto do gateway (skip-ai 413).
+      // Teto por exame (adaptativo): depois de um 413, progress.ai_batch_chars
+      // guarda um teto menor e este mesmo intervalo é reprocessado com lotes
+      // que cabem no gateway.
+      const cap =
+        typeof progress.ai_batch_chars === 'number' && progress.ai_batch_chars >= MIN_AI_BATCH_CHARS
+          ? progress.ai_batch_chars
+          : MAX_AI_BATCH_CHARS
+      let take = Math.min(MAX_PAGES, pages.length - batchStart)
+      let batchChars = 0
+      for (let t = 0; t < take; t++) {
+        const it = pages[batchStart + t]
+        const cost =
+          (typeof it === 'string' ? it.length : String(it && it.text ? it.text : '').length) + 220
+        if (t > 0 && batchChars + cost > cap) {
+          take = t
+          break
+        }
+        batchChars += cost
+      }
+      // NOTA: quando UMA página sozinha passa do teto (take===1 e
+      // batchChars>cap), o lote segue mesmo assim — a palavra final é do
+      // gateway: se vier 413, o teto adaptativo desce pela metade até o piso
+      // e só então o exame falha com a mensagem acionável (reenvio em
+      // resolução menor). Desistir sem tentar perderia páginas densas que o
+      // gateway aceita individualmente.
+      const batchPages = pages.slice(batchStart, batchStart + take)
       const batchIndex = Math.floor(batchStart / MAX_PAGES)
       const batchTotal = Math.ceil(pages.length / MAX_PAGES)
       const isLastBatch = batchStart + batchPages.length >= pages.length
@@ -615,6 +655,7 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
 
       let parsed = null
       let lastErrDetail = ''
+      let capReduced = false
       for (let i = 0; i < attempts.length && !parsed; i++) {
         const attempt = attempts[i]
         try {
@@ -682,10 +723,56 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
             (err && err.message ? err.message : String(err))
           console.log('examAnalysisRunner: falha na tentativa de IA — ' + detail)
           lastErrDetail = detail
+          // 413 do gateway é independente de modelo/variante: o CORPO é grande
+          // demais (skip-ai 413 "Request body is too large") — tentar outros
+          // formatos de mensagem só queima tempo. Para a cascata aqui; o lote
+          // já é fatiado por tamanho antes de chegar a este ponto.
+          if (/413|too large/i.test(detail)) {
+            // Teto adaptativo: divide o teto pela metade e reprocessa o MESMO
+            // intervalo no próximo tick — sem contar tentativa e sem perder
+            // progresso (saveProgressSafely degrada com elegância).
+            const newCap = Math.floor(cap / 2)
+            if (newCap >= MIN_AI_BATCH_CHARS) {
+              progress.ai_batch_chars = newCap
+              saveProgressSafely(exam, progress)
+              console.log(
+                'examAnalysisRunner: 413 do gateway — teto do lote reduzido para ' +
+                  newCap +
+                  ' chars; intervalo ' +
+                  (batchStart + 1) +
+                  '-' +
+                  (batchStart + batchPages.length) +
+                  ' será reprocessado',
+              )
+              capReduced = true
+            }
+            break
+          }
         }
       }
 
+      if (capReduced) {
+        // Teto reduzido e progresso persistido no catch: volta no próximo tick
+        // para reprocessar este mesmo intervalo com lotes menores.
+        consolidated = true
+        break
+      }
+
       if (!parsed) {
+        // 413 persistente (chegou no piso do teto e a página sozinha ainda
+        // estoura o corpo): a resolução é NO APP — reenviar o arquivo para o
+        // app re-renderizar em resolução menor. Mensagem acionável em vez do
+        // detalhe interno de modelo/variante.
+        if (/413|too large/i.test(lastErrDetail || '')) {
+          failExam(
+            exam,
+            'Uma página deste laudo é grande demais para o serviço de IA mesmo com o envio ' +
+              'otimizado (o arquivo foi escaneado em resolução muito alta). Envie o arquivo ' +
+              'novamente pela página Fontes para reprocessar em resolução menor.',
+          )
+          consolidated = true
+          break
+        }
         progress.attempts = (progress.attempts || 0) + 1
         if (progress.attempts >= 3) {
           failExam(

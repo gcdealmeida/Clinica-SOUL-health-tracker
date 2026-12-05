@@ -347,6 +347,29 @@ function buildBatches(pages: ExamPage[], maxPages: number): ExamPage[][] {
 }
 
 /**
+ * Recompõe uma página que sozinha excede o teto de um corpo de requisição:
+ * re-renderiza o ARQUIVO ORIGINAL na resolução seguinte da escada e devolve a
+ * página reduzida (ou null quando a escada acaba — fidelidade primeiro: não
+ * envia uma página reescala na mão). Usada quando o gateway recusa o corpo
+ * (413) mesmo com o envio já em lotes de 1 página.
+ */
+export async function reRenderPageBelowLimit(
+  fileUrlOrFile: string | File,
+  pageIndex: number,
+  fromWidth: number,
+  fromQuality: number,
+): Promise<ExamPage | null> {
+  for (const step of RESOLUTION_LADDER) {
+    if (step.width >= fromWidth) continue
+    const pages = await prepareExamPagesForAi(fileUrlOrFile, undefined, step.width, step.quality)
+    if (pages[pageIndex] && pages[pageIndex].base64.length + 120 <= MAX_BATCH_CHARS) {
+      return pages[pageIndex]
+    }
+  }
+  return null
+}
+
+/**
  * Roda a análise com recuperação adaptativa:
  * 1. Renderiza TODAS as páginas na resolução inicial (1536px, JPEG q0.8).
  * 2. Envia em lotes de até maxPagesPerBatch páginas por requisição, com teto
