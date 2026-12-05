@@ -105,13 +105,16 @@ class ExamFileAccessError extends Error {
  * - falha de conexão/HTTP → erro legível com o motivo.
  */
 async function fetchExamFileBlob(fileUrl: string): Promise<Blob> {
-  const withToken = await medicalService.withExamFileToken(fileUrl)
+  // SEM credentials (PocketBase autentica por token na URL, nunca por cookie):
+  // credentials:'include' em requisição cross-origin com Access-Control-Allow-
+  // Origin "*" faz o navegador BLOQUEAR a resposta — o JS vê "Failed to fetch"
+  // mesmo com HTTP 200 no servidor (bug do Visualizar/Baixar em v0.0.174).
   let res: Response
   try {
-    res = await fetch(withToken, { credentials: 'include' })
+    res = await fetch(await medicalService.withExamFileToken(fileUrl))
   } catch {
     throw new Error(
-      'Não foi possível conectar ao servidor para baixar o arquivo. Verifique a conexão e tente novamente.',
+      'Não foi possível conectar ao servidor para baixar o arquivo (falha de rede). Verifique a conexão e tente novamente.',
     )
   }
   if (!res.ok) {

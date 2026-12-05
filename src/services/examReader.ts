@@ -1,5 +1,6 @@
 /// <reference lib="dom" />
 import pb from '@/lib/pocketbase/client'
+import { medicalService } from '@/services/medical'
 
 export interface ExamBiomarkerExtracted {
   name: string
@@ -150,13 +151,19 @@ async function loadPdfData(fileUrlOrFile: string | File): Promise<Uint8Array> {
   if (typeof fileUrlOrFile !== 'string') {
     return new Uint8Array(await fileUrlOrFile.arrayBuffer())
   }
+  // ?token= na URL: PocketBase autentica por token, nunca por cookie —
+  // credentials:'include' em requisição cross-origin com Access-Control-Allow-
+  // Origin "*" faz o navegador BLOQUEAR a resposta (JS vê "Failed to fetch"
+  // mesmo com HTTP 200 no servidor). O campo file é protegido: sem token o
+  // servidor responde 404.
+  const withToken = await medicalService.withExamFileToken(fileUrlOrFile)
   let res: Response
   try {
-    res = await fetch(fileUrlOrFile, { credentials: 'include' })
+    res = await fetch(withToken)
   } catch (err) {
     // "Failed to fetch" cru do navegador (rede/CDN/extensão) vira erro legível.
     throw new Error(
-      'Não foi possível baixar o arquivo do exame do servidor. Verifique a conexão e tente novamente.',
+      'Não foi possível baixar o arquivo do exame do servidor (falha de rede). Verifique a conexão e tente novamente.',
     )
   }
   if (!res.ok) {

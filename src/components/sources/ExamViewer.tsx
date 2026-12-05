@@ -77,6 +77,7 @@ export function ExamViewer({ exam, open, onOpenChange }: ExamViewerProps) {
       })
       .catch((err) => {
         if (!alive) return
+        console.error('[ExamViewer] falha ao carregar arquivo do exame:', err)
         const msg = err instanceof Error ? err.message : 'Não foi possível abrir o arquivo.'
         setError(msg)
       })
@@ -112,6 +113,7 @@ export function ExamViewer({ exam, open, onOpenChange }: ExamViewerProps) {
       document.body.removeChild(a)
       URL.revokeObjectURL(url)
     } catch (err) {
+      console.error('[ExamViewer] download falhou:', err)
       const msg = err instanceof Error ? err.message : 'Falha ao baixar o arquivo.'
       setError(msg)
     } finally {
@@ -159,6 +161,7 @@ export function ExamViewer({ exam, open, onOpenChange }: ExamViewerProps) {
       }
     } catch (err) {
       if (err instanceof Error && err.name === 'AbortError') return
+      console.error('[ExamViewer] compartilhamento falhou:', err)
       const msg = err instanceof Error ? err.message : 'Falha ao compartilhar o arquivo.'
       setError(msg)
     } finally {

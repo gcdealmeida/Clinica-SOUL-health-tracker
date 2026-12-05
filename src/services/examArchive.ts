@@ -70,17 +70,35 @@ export class ExamFileAccessError extends Error {
   }
 }
 
-/** Busca o arquivo no servidor com token de sessão (credentials) e devolve o
- *  blob. Classifica a falha: 404 ausente, 401/403 sessão/permissão, rede. */
-export async function fetchExamFileBlob(fileUrl: string): Promise<Blob> {
-  const withToken = await medicalService.withExamFileToken(fileUrl)
-  let res: Response
+/**
+ * Fetch "cru" do arquivo: SEM credentials (o PocketBase não usa cookies, e
+ * credentials:'include' em requisição cross-origin com Access-Control-Allow-Origin
+ * "*" faz o navegador BLOQUEAR a resposta — o JS vê "Failed to fetch" mesmo com
+ * HTTP 200 no servidor, que era exatamente o bug do botão Visualizar).
+ */
+async function rawFetchFile(url: string): Promise<Response> {
   try {
-    res = await fetch(withToken, { credentials: 'include' })
+    return await fetch(url)
   } catch {
     throw new Error(
-      'Não foi possível conectar ao servidor para baixar o arquivo. Verifique a conexão e tente novamente.',
+      'Não foi possível conectar ao servidor para baixar o arquivo (falha de rede). Verifique a conexão e tente novamente.',
     )
+  }
+}
+
+/** Busca o arquivo no servidor com token de arquivo do PocketBase (?token=) e
+ *  devolve o blob. O campo file é PROTEGIDO: sem token o servidor responde 404.
+ *  Classifica a falha: 404 ausente, 401/403 sessão/permissão, rede. */
+export async function fetchExamFileBlob(fileUrl: string): Promise<Blob> {
+  const clean = fileUrl.split('#')[0]
+  const hasToken = /[?&]token=/.test(clean)
+  // 1ª tentativa: sempre com um token de arquivo FRESCO (files.getToken) —
+  // protege contra token velho/expirado já embutido na URL.
+  let res = await rawFetchFile(hasToken ? clean : await medicalService.withExamFileToken(clean))
+  if (!res.ok && !hasToken && res.status !== 404) {
+    // Sem token na URL e o servidor negou: tenta de novo com token fresco antes
+    // de classificar (cobre campo protegido respondendo 401/403 sem token).
+    res = await rawFetchFile(await medicalService.withExamFileToken(clean))
   }
   if (!res.ok) {
     if (res.status === 404) throw new ExamFileMissingError()
