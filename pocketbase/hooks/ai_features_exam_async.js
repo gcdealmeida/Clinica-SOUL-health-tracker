@@ -144,10 +144,21 @@ routerAdd(
       if (isImport && progress.origin !== 'import') progress.origin = 'import'
       // ETAPA B: camada de TEXTO do PDF enviada pelo cliente (no 1º pedaço,
       // extraída com o mesmo PDF.js da renderização). O runner usa este texto
-      // para a conferência letra por letra dos valores transcritos. PDFs
-      // escaneados não enviam pdf_text — a conferência não roda para eles.
-      if (data && typeof data.pdf_text === 'string' && data.pdf_text.length > 0) {
-        progress.pdf_text = data.pdf_text.slice(0, 600000)
+      // para a conferência letra por letra dos valores transcritos.
+      // Texto AUSENTE (campo não enviado — fluxo antigo, importação de texto,
+      // fotos): a conferência não roda, comportamento de sempre. Texto VAZIO
+      // ou CURTO demais (PDF escaneado, sem camada de texto): nada é
+      // reprovação aqui — pdf_text_state='scanned' faz o runner marcar os
+      // itens "conferir na imagem" em vez de verificar/reprovar.
+      if (data && typeof data.pdf_text === 'string') {
+        const trimmedPdfText = data.pdf_text.trim()
+        if (trimmedPdfText.length >= 200) {
+          progress.pdf_text = trimmedPdfText.slice(0, 600000)
+          progress.pdf_text_state = 'ok'
+        } else {
+          progress.pdf_text_state = 'scanned'
+          progress.pdf_text = ''
+        }
       }
       if (totalPages > 0) progress.total_pages = totalPages
       // O campo analysis_progress é JSON (maxSize 4MB, migration 0045):
@@ -384,82 +395,16 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     }
   }
 
-  // ---- ETAPA B: texto do PDF ARQUIVADO, extraído NO SERVIDOR ----
-  // O cliente NÃO envia pdf_text; o runner extrai o texto do arquivo arquivado
-  // (exams.file) antes do PRIMEIRO lote e guarda em progress.pdf_text. O
-  // runtime JSVM não tem `npm:unpdf` (import estilo Deno): o equivalente
-  // nativo disponível é $documents.toMarkdown, que lê o PDF do storage do
-  // registro e devolve a camada de texto (GFM, tabelas preservadas).
-  const extractArchivedPdfText = (exam, progress) => {
-    if (typeof progress.pdf_text_state === 'string' && progress.pdf_text_state) return
-    const clientText = typeof progress.pdf_text === 'string' ? progress.pdf_text : ''
-    if (clientText.trim().length > 0) {
-      // Fluxo antigo (ninguém envia, mas mantido): texto já presente vence.
-      progress.pdf_text_state = 'ok'
-      return
-    }
-    const fileName = String(exam.getString('file') || '')
-    const fileType = String(exam.getString('file_type') || '').toLowerCase()
-    const isPdf = /\.pdf$/i.test(fileName) || fileType.indexOf('pdf') !== -1
-    if (!fileName || !isPdf) {
-      // Sem PDF arquivado (importação de texto, fotos, exames antigos sem
-      // arquivo): a conferência não roda — comportamento antigo, sem marcar
-      // nem bloquear nada.
-      progress.pdf_text_state = 'none'
-      return
-    }
-    try {
-      // Assinatura provada neste runtime (migration 0012).
-      const md = $documents.toMarkdown({
-        collection: 'exams',
-        record: exam.id,
-        file: fileName,
-      })
-      const text = String((md && md.markdown) || '')
-      if ((md && md.truncated) || text.trim().length < 200) {
-        // PDF ESCANEADO (sem camada de texto) ou conversão truncada: NÃO
-        // reprovar nada — os itens serão marcados "conferir na imagem".
-        progress.pdf_text_state = 'scanned'
-        progress.pdf_text = ''
-        console.log(
-          'examAnalysisRunner: exame ' +
-            exam.id +
-            ' — PDF sem texto utilizável (escaneado/truncado); itens serão marcados "conferir na imagem"',
-        )
-        return
-      }
-      progress.pdf_text = text.trim().slice(0, 600000)
-      progress.pdf_text_state = 'ok'
-      console.log(
-        'examAnalysisRunner: exame ' +
-          exam.id +
-          ' — texto do PDF arquivado extraído no servidor (' +
-          progress.pdf_text.length +
-          ' chars) para a conferência letra por letra',
-      )
-    } catch (err) {
-      // 422 = OCR é necessário (escaneado) → mesma regra do escaneado.
-      if ((err && err.status === 422) || /OCR/i.test(String(err && err.message))) {
-        progress.pdf_text_state = 'scanned'
-        progress.pdf_text = ''
-        console.log(
-          'examAnalysisRunner: exame ' +
-            exam.id +
-            ' — PDF sem camada de texto (OCR necessário); itens serão marcados "conferir na imagem"',
-        )
-        return
-      }
-      // Falha inesperada: sem texto, a conferência não roda (nunca bloqueia).
-      progress.pdf_text_state = 'none'
-      console.log(
-        'examAnalysisRunner: exame ' +
-          exam.id +
-          ' — falha ao extrair texto do PDF arquivado (conferência desativada): ' +
-          (err && err.message ? err.message : String(err)),
-      )
-    }
-  }
-
+  // ---- ETAPA B: texto do PDF vem DO CLIENTE ----
+  // O runtime JSVM do PocketBase não suporta import npm (a tentativa de
+  // extração server-side da v0.0.180 com a biblioteca "unpdf" foi DESFEITA) —
+  // o cliente (PDF.js já carregado na renderização) extrai a camada de texto
+  // do PDF arquivado e a envia no PRIMEIRO pedaço (campo pdf_text do corpo,
+  // gravado em progress.pdf_text no kickoff acima). Texto vazio/curto demais
+  // (PDF escaneado) chega como progress.pdf_text_state='scanned' — o runner
+  // marca os itens "conferir na imagem" em vez de verificar/reprovar. Sem
+  // pdf_text (importação de texto, fotos, exames antigos): a conferência não
+  // roda (comportamento antigo).
   // Normalização da CONFERÊNCIA (não é a mesma do dedupe): preserva dígitos,
   // ponto/vírgula e sinais < > ≤ ≥, remove escapes de markdown, espaços
   // extras e diferença de caixa. O valor permanece VERBATIM — só o ruído de
@@ -621,19 +566,9 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     if (typeof progress.attempts !== 'number') progress.attempts = 0
     const isImport = progress.origin === 'import'
 
-    // ---- ETAPA B: ANTES do primeiro lote, extrai o texto do PDF ARQUIVADO ----
-    // (uma vez por exame, guardado em progress.pdf_text; ver
-    // extractArchivedPdfText mais acima). Falha aqui NUNCA mata a análise.
-    try {
-      extractArchivedPdfText(exam, progress)
-    } catch (errPdf) {
-      console.log(
-        'examAnalysisRunner: extração de texto do PDF arquivado falhou (análise segue): ' +
-          (errPdf && errPdf.message ? errPdf.message : String(errPdf)),
-      )
-      progress.pdf_text_state = 'none'
-    }
-
+    // (pdf_text já veio do cliente no kickoff — ver comentário acima; nada é
+    // extraído no servidor: o JSVM não suporta import npm e a extração
+    // server-side da v0.0.180 foi desfeita.)
     // ---- Contexto da conferência letra por letra ----
     // Com texto (ok): linhas que contêm o nome do parâmetro para a verificação
     // da linha. PDF escaneado (scanned): os itens são marcados "conferir na

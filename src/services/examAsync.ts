@@ -1,6 +1,6 @@
 /// <reference lib="dom" />
 import pb from '@/lib/pocketbase/client'
-import { GatewayRejection, prepareExamPagesForAi } from '@/services/examReader'
+import { GatewayRejection, prepareExamPagesForAi, extractPdfText } from '@/services/examReader'
 import type { ExamPage } from '@/services/examReader'
 
 /** Erro de negócio: o registro do exame não tem arquivo anexado no servidor. */
@@ -127,6 +127,7 @@ async function enqueueAllPages(
   title: string | undefined,
   onProgress?: (msg: string) => void,
   res?: { width: number; quality: number },
+  pdfText?: string,
 ): Promise<void> {
   const chunks = chunkPages(masterPages)
   if (chunks.length === 0) {
@@ -137,16 +138,25 @@ async function enqueueAllPages(
       ` (exame ${examId}${title ? ` — "${title}"` : ''})`,
   )
   for (let c = 0; c < chunks.length; c++) {
-    await sendChunk(
-      {
-        examId,
-        images: chunks[c].map((p) => `data:image/jpeg;base64,${p.base64}`),
-        total_pages: masterPages.length,
-        restart: c === 0,
-        title,
-      },
-      { chunkIndex: c + 1, chunkTotal: chunks.length, width: res?.width, quality: res?.quality },
-    )
+    const body: Record<string, unknown> = {
+      examId,
+      images: chunks[c].map((p) => `data:image/jpeg;base64,${p.base64}`),
+      total_pages: masterPages.length,
+      restart: c === 0,
+      title,
+    }
+    // ETAPA B: camada de texto do PDF vai no PRIMEIRO pedaço (o kickoff grava
+    // em progress.pdf_text; vazio/curto → o servidor marca "conferir na
+    // imagem" em vez de verificar). Pedaços seguintes não repetem o texto.
+    if (pdfText && pdfText.length > 0 && c === 0) {
+      body.pdf_text = pdfText
+    }
+    await sendChunk(body, {
+      chunkIndex: c + 1,
+      chunkTotal: chunks.length,
+      width: res?.width,
+      quality: res?.quality,
+    })
     if (chunks.length > 1) {
       const queued = chunks.slice(0, c + 1).reduce((n, ch) => n + ch.length, 0)
       onProgress?.(`Enfileiradas ${queued} de ${masterPages.length} página(s)...`)
@@ -167,8 +177,10 @@ export async function startAsyncExamAnalysis(opts: {
   fileUrlOrFile: string | File
   title?: string
   onProgress?: (msg: string) => void
+  /** ETAPA B: texto do PDF extraído no cliente, enviado no 1º pedaço. */
+  pdfText?: string
 }): Promise<{ totalPages: number }> {
-  const { examId, fileUrlOrFile, title, onProgress } = opts
+  const { examId, fileUrlOrFile, title, onProgress, pdfText } = opts
   // Pré-checagem: o registro do exame precisa ter arquivo anexado. Sem isso a
   // fila de páginas sairia vazia e a análise abortaria com a mensagem genérica
   // de fila vazia — melhor abortar aqui com o motivo exato.
@@ -206,7 +218,7 @@ export async function startAsyncExamAnalysis(opts: {
         })
       }
       onProgress?.(`Documento com ${masterPages.length} página(s) renderizado(s). Enfileirando...`)
-      await enqueueAllPages(masterPages, examId, title, onProgress, { width, quality })
+      await enqueueAllPages(masterPages, examId, title, onProgress, { width, quality }, pdfText)
       return { totalPages: masterPages.length }
     } catch (err) {
       lastError = err

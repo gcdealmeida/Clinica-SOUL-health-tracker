@@ -583,6 +583,37 @@ function pdfJsErrorMessage(err: unknown): string {
   )
 }
 
+/**
+ * ETAPA B: camada de TEXTO do PDF, extraída com o MESMO PDF.js de CDN já
+ * usado para renderizar as páginas (getPdfJs acima — pdfjs-dist NÃO é
+ * dependência npm do projeto). O texto vai no PRIMEIRO pedaço do envio
+ * assíncrono (campo pdf_text) e alimenta a conferência letra por letra no
+ * servidor. Retorna '' quando o PDF não tem texto utilizável (escaneado) —
+ * nesse caso nada é enviado e o servidor marca os itens "conferir na imagem".
+ */
+export async function extractPdfText(
+  fileUrlOrFile: string | File,
+  maxChars = 600_000,
+): Promise<string> {
+  const pdfjs = await getPdfJs()
+  const data = await loadPdfData(fileUrlOrFile)
+  const pdf = await pdfjs.getDocument({ data }).promise
+  let text = ''
+  for (let i = 1; i <= pdf.numPages && text.length < maxChars; i++) {
+    const page = await pdf.getPage(i)
+    const content = await page.getTextContent()
+    const last = content.items[content.items.length - 1] as { hasEOL?: boolean } | undefined
+    for (const item of content.items) {
+      const it = item as { str?: string; hasEOL?: boolean }
+      text += typeof it.str === 'string' ? it.str : ''
+      if (it.hasEOL) text += '\n'
+    }
+    if (last && !last.hasEOL && content.items.length > 0) text += '\n'
+    page.cleanup()
+  }
+  return text.slice(0, maxChars)
+}
+
 let pdfJsPromise: Promise<any> | null = null
 export async function getPdfJs(): Promise<any> {
   if (!pdfJsPromise) {
