@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T09:59:48.437Z",
+  "generatedAt": "2026-12-05T11:01:55.016Z",
   "collections": [
     {
       "name": "users",
@@ -1435,7 +1435,7 @@
         "list": "@request.auth.id != '' && (user = @request.auth.id || @request.auth.role = 'profissional')",
         "view": "@request.auth.id != '' && (user = @request.auth.id || @request.auth.role = 'profissional')",
         "create": "@request.auth.id != ''",
-        "update": "@request.auth.id != '' && (user = @request.auth.id || @request.auth.role = 'profissional')",
+        "update": "@request.auth.id != '' && (user = @request.auth.id || @request.auth.role = 'profissional') && @request.body.file:isset = false",
         "delete": "@request.auth.id != '' && (user = @request.auth.id || @request.auth.role = 'profissional')"
       },
       "fields": [
@@ -1601,6 +1601,24 @@
         },
         {
           "name": "tech_responsible",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "source_url",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "uploaded_by_name",
           "type": "text",
           "required": false,
           "system": false

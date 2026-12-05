@@ -1,6 +1,26 @@
 import pb from '@/lib/pocketbase/client'
 import { Exam, Diet, MedicalRecord } from '@/types'
 
+/** Mapeia um registro exams para o formato do arquivo de exames (Passo 1),
+ *  incluindo os novos metadados de origem. Exportado para examArchive.ts. */
+export function mapExamForArchive(r: any): Exam & {
+  source_url?: string
+  description?: string
+  uploaded_by_name?: string
+  file_type?: string
+  file_size?: number
+} {
+  const base = mapExamRecord(r)
+  return {
+    ...base,
+    source_url: r.source_url || undefined,
+    description: r.description || undefined,
+    uploaded_by_name: r.uploaded_by_name || undefined,
+    file_type: r.file_type || undefined,
+    file_size: typeof r.file_size === 'number' ? r.file_size : undefined,
+  }
+}
+
 /** Mapeia um registro da coleção exams (inclui os campos de análise assíncrona). */
 function mapExamRecord(r: any): Exam {
   let analysisStats: Exam['analysis_stats'] = null

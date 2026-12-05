@@ -20,6 +20,7 @@ import {
 import { cn } from '@/lib/utils'
 import { WEARABLE_SERVICES } from '@/components/menu/wearableServicesData'
 import ExamUploadSection from '@/components/sources/ExamUploadSection'
+import ExamArchiveSection from '@/components/sources/ExamArchiveSection'
 import { ImportFilesSection } from '@/components/sources/ImportFilesSection'
 import ClearImportsSection from '@/components/sources/ClearImportsSection'
 import ClearAllDataSection from '@/components/sources/ClearAllDataSection'
@@ -46,6 +47,9 @@ export default function SourcesPage() {
             De onde vêm seus dados: dispositivos, apps de saúde e sua equipe.
           </p>
         </div>
+
+        {/* Módulo Exames — Passo 1 do novo fluxo: guardar, ver, baixar/compartilhar */}
+        <ExamArchiveSection />
 
         {/* Upload Files / Downloads Exames */}
         <ExamUploadSection />
