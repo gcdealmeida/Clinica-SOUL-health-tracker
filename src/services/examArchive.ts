@@ -161,10 +161,25 @@ export const examArchiveService = {
     const current = pb.authStore.record
     const targetId = userId || current?.id
     if (!targetId) return []
-    const records = await pb.collection('exams').getFullList({
-      filter: `user = '${targetId}'`,
-      sort: '-created',
-    })
+    // Mesma listagem, MESMO filtro por dono (as regras da coleção continuam
+    // valendo: quem não tem vínculo com o paciente não lista nada) — só o
+    // sort tem plano B. Em produção o sort=-created já respondeu 400
+    // "Something went wrong…" após 113s com o runner de análise em carga,
+    // enquanto o MESMO filtro com sort=-date (coberto pelo índice
+    // idx_exams_user_date (user, date DESC)) respondeu 200 — a busca cai
+    // para o sort alternativo antes de mostrar "Erro ao carregar a lista".
+    const filter = `user = '${targetId}'`
+    const fetchList = (sort: string) => pb.collection('exams').getFullList({ filter, sort })
+    let records
+    try {
+      records = await fetchList('-created')
+    } catch (errCreated) {
+      try {
+        records = await fetchList('-date')
+      } catch {
+        throw errCreated
+      }
+    }
     return records.map((r) => mapArchiveRecord(r))
   },
 

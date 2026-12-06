@@ -462,6 +462,14 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     return { ok: false, via: 'ausente' }
   }
 
+  // Proteção anti-sobreposição: um tick do runner pode demorar MUITO (352s
+  // observados em produção com um laudo de 16 páginas) e o intervalo do cron é
+  // de 1 minuto — sem essa trava, vários ticks correm em PARALELO no pool do
+  // JSVM, reprocessam o mesmo exame/lote, multiplicam as chamadas à IA e
+  // saturam o servidor (a listagem da coleção exams chegou a responder 400
+  // após 113s com essa carga). A flag é limpa no fim do tick.
+  if ($app.store().get('examAnalysisRunnerRunning')) return
+  $app.store().set('examAnalysisRunnerRunning', true)
   let queued = []
   try {
     queued = $app.findRecordsByFilter(
@@ -473,9 +481,13 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     )
   } catch (err) {
     console.log('examAnalysisRunner: erro ao buscar fila: ' + err.message)
+    $app.store().set('examAnalysisRunnerRunning', false)
     return
   }
-  if (queued.length === 0) return
+  if (queued.length === 0) {
+    $app.store().set('examAnalysisRunnerRunning', false)
+    return
+  }
 
   for (let q = 0; q < queued.length; q++) {
     const exam = queued[q]
@@ -547,6 +559,10 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
       // O cliente ainda está enviando os pedaços — espera o próximo tick.
       continue
     }
+    if (totalPages === 0) {
+      // O kickoff não gravou total_pages: sem trava, sem processamento.
+      continue
+    }
     if (pages.length === 0) {
       if (totalPages === 0) {
         try {
@@ -565,6 +581,21 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     if (!Array.isArray(progress.supplementary)) progress.supplementary = []
     if (typeof progress.attempts !== 'number') progress.attempts = 0
     const isImport = progress.origin === 'import'
+
+    // ---- Trava por exame (segunda camada anti-sobreposição) ----
+    // (movida para DEPOIS da validação de pages_done/total_pages e do break de
+    // "cliente ainda enviando" — um tick que só espera não deve tomar a trava.)
+    // A flag em $app.store() NÃO é visível entre pools de VM (lição do
+    // ai_features_import) — a trava que realmente sincroniza os ticks paralelos
+    // vive no PRÓPRIO progresso do exame: o tick grava lock_until = agora+120s
+    // antes de processar; ticks seguintes pulam este exame enquanto a trava é
+    // válida. Um lote demorado (AI ~40-90s) cabe no TTL; se o tick morrer no
+    // meio, a trava expira sozinha e a análise retoma — nunca trava para
+    // sempre. A gravação é best-effort (mesmo contrato de saveProgressSafely).
+    const EXAM_LOCK_MS = 120000
+    if (typeof progress.lock_until === 'number' && progress.lock_until > nowMs) continue
+    progress.lock_until = nowMs + EXAM_LOCK_MS
+    saveProgressSafely(exam, progress)
 
     // (pdf_text já veio do cliente no kickoff — ver comentário acima; nada é
     // extraído no servidor: o JSVM não suporta import npm e a extração
@@ -1733,4 +1764,6 @@ cronAdd('examAnalysisRunner', '* * * * *', () => {
     }
     if (consolidated) continue
   }
+  // Fim do tick: libera a trava anti-sobreposição para o próximo minuto.
+  $app.store().set('examAnalysisRunnerRunning', false)
 })
