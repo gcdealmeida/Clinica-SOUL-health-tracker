@@ -3,6 +3,9 @@ import {
   PANEL_MARKERS,
   PANEL_GROUPS,
   MarkerSpec,
+  PanelGroupId,
+  RECORD_GROUPS,
+  recordGroupFor,
   normalizeName,
   normalizeUnitKey,
 } from '@/lib/biomarkerPanels'
@@ -352,11 +355,22 @@ export interface BuildPanelInput {
   metrics: HealthMetric[]
 }
 
+/** Grupo de laudo (Urina/Urocultura/Parasitológico) preenchido com registros avulsos. */
+export interface RecordGroupData {
+  id: PanelGroupId
+  title: string
+  subtitle?: string
+  records: UnmatchedBiomarker[]
+}
+
 /** Monta todos os grupos do painel, na ordem do Guava. */
 export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
   groups: { id: string; title: string; subtitle?: string; markers: PanelMarkerData[] }[]
   totals: { total: number; withData: number; outOfRange: number }
+  /** Só o que NÃO se encaixa em nenhum grupo do painel nem nos grupos de laudo. */
   unmatched: UnmatchedBiomarker[]
+  /** Urina tipo 1 / Urocultura / Parasitológico montados com os registros avulsos. */
+  recordGroups: RecordGroupData[]
 } {
   // Índice dos registros de profile_biomarkers por alias normalizado
   const byAlias = new Map<string, ProfileBiomarker[]>()
@@ -384,26 +398,43 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
     if (spec.special) continue
     for (const rec of matchBioRecords(spec, byAlias)) matchedIds.add(rec.id)
   }
-  const unmatched: UnmatchedBiomarker[] = biomarkers
-    .filter((r) => !matchedIds.has(r.id))
-    .sort((a, b) => (b.created || '').localeCompare(a.created || ''))
-    .map((r) => {
-      const extra = r as unknown as {
-        source_page?: string
-        evidence?: string
-        source_exam?: string
-      }
-      return {
-        id: r.id,
-        name: r.name,
-        value: r.value,
-        unit: r.unit || '',
-        date: r.date,
-        sourcePage: extra.source_page || undefined,
-        evidence: extra.evidence || undefined,
-        sourceExam: extra.source_exam || undefined,
-      }
-    })
+  const toUnmatched = (r: ProfileBiomarker): UnmatchedBiomarker => {
+    const extra = r as unknown as {
+      source_page?: string
+      evidence?: string
+      source_exam?: string
+    }
+    return {
+      id: r.id,
+      name: r.name,
+      value: r.value,
+      unit: r.unit || '',
+      date: r.date,
+      sourcePage: extra.source_page || undefined,
+      evidence: extra.evidence || undefined,
+      sourceExam: extra.source_exam || undefined,
+    }
+  }
+
+  // Grupos de laudo (Urina tipo 1, Urocultura, Parasitológico): recebem os
+  // registros avulsos cujo nome casa com os padrões do grupo. Um registro que
+  // casa com um marcador do catálogo (ex.: Glicose de sangue) nunca é roteado
+  // para cá — Glicose urina ≠ Glicose sangue.
+  const recordGroups: RecordGroupData[] = RECORD_GROUPS.map((rg) => ({
+    id: rg.id,
+    title: rg.title,
+    subtitle: rg.subtitle,
+    records: [],
+  }))
+  const unmatched: UnmatchedBiomarker[] = []
+  for (const r of biomarkers.filter((r) => !matchedIds.has(r.id))) {
+    const g = recordGroupFor(r.name || '')
+    const bucket = g ? recordGroups.find((b) => b.id === g) : null
+    if (bucket) bucket.records.push(toUnmatched(r))
+    else unmatched.push(toUnmatched(r))
+  }
+  for (const rg of recordGroups) rg.records.sort((a, b) => a.name.localeCompare(b.name))
+  unmatched.sort((a, b) => (b.created || '').localeCompare(a.created || ''))
 
   let withData = 0
   let outOfRange = 0
@@ -493,5 +524,10 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
   }
 
   const totals = { total: PANEL_MARKERS.length, withData, outOfRange }
-  return { groups: groups.filter((g) => g.markers.length > 0), totals, unmatched }
+  return {
+    groups: groups.filter((g) => g.markers.length > 0),
+    totals,
+    unmatched,
+    recordGroups: recordGroups.filter((g) => g.records.length > 0),
+  }
 }

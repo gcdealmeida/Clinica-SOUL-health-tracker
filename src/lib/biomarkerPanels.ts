@@ -21,6 +21,9 @@ export type PanelGroupId =
   | 'autoimmune'
   | 'infectious'
   | 'substances'
+  | 'urina'
+  | 'urocultura'
+  | 'parasitologico'
   | 'other'
 
 export interface PanelGroup {
@@ -45,6 +48,13 @@ export const PANEL_GROUPS: PanelGroup[] = [
   { id: 'autoimmune', title: 'Autoimune' },
   { id: 'infectious', title: 'Doenças Infecciosas' },
   { id: 'substances', title: 'Níveis de Substâncias' },
+  {
+    id: 'urina',
+    title: 'Urina tipo 1',
+    subtitle: 'EAS — exame físico e químico + sedimentoscopia',
+  },
+  { id: 'urocultura', title: 'Urocultura' },
+  { id: 'parasitologico', title: 'Parasitológico' },
   { id: 'other', title: 'Outros Resultados' },
 ]
 
@@ -75,6 +85,8 @@ export interface MarkerSpec {
   aliases?: string[]
   /** Fatores de conversão por unidade (chave normalizada) para a unidade-base das faixas. */
   scales?: Record<string, number>
+  /** Valor calculado pelo laboratório (ex.: Glicemia Média Estimada) — ganha selo próprio. */
+  labCalculated?: boolean
 }
 
 export const PANEL_MARKERS: MarkerSpec[] = [
@@ -436,10 +448,11 @@ export const PANEL_MARKERS: MarkerSpec[] = [
   },
   {
     id: 'eag',
-    name: 'Glicose Média Estimada',
+    name: 'Glicemia Média Estimada',
     group: 'metabolic',
     unit: 'mg/dL',
     range: [70, 120],
+    labCalculated: true,
     aliases: ['glicose media estimada', 'estimated average glucose', 'glicemia media estimada'],
   },
   {
@@ -1033,6 +1046,254 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     aliases: ['magnesio'],
   },
 
+  // -------------------------------------------------- URINA TIPO 1 (EAS)
+  {
+    id: 'u_cor',
+    name: 'Cor, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['cor urina', 'cor da urina', 'color urine', 'cor'],
+  },
+  {
+    id: 'u_aspecto',
+    name: 'Aspecto, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['aspecto urina', 'aspecto da urina', 'appearance urine', 'aspecto'],
+  },
+  {
+    id: 'u_dens',
+    name: 'Densidade, Urina',
+    group: 'urina',
+    range: [1.005, 1.03],
+    aliases: ['densidade urina', 'densidade da urina', 'densidade', 'specific gravity urine'],
+  },
+  {
+    id: 'u_ph',
+    name: 'pH, Urina',
+    group: 'urina',
+    range: [5, 8],
+    aliases: ['ph urina', 'ph da urina', 'ph urine', 'ph'],
+  },
+  {
+    id: 'u_prot',
+    name: 'Proteína, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['proteina urina', 'proteina da urina', 'protein urine', 'proteina'],
+  },
+  {
+    id: 'u_glu',
+    name: 'Glicose, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['glicose urina', 'glicose na urina', 'glicose da urina', 'glucose urine'],
+  },
+  {
+    id: 'u_cet',
+    name: 'Cetonas, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: [
+      'cetonas urina',
+      'cetonas na urina',
+      'cetonas da urina',
+      'cetona urina',
+      'cetonas',
+      'corpos cetonicos urina',
+      'ketones urine',
+    ],
+  },
+  {
+    id: 'u_nit',
+    name: 'Nitrito, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: [
+      'nitrito urina',
+      'nitritos urina',
+      'nitritos na urina',
+      'nitrito na urina',
+      'nitrites urine',
+      'nitrito',
+    ],
+  },
+  {
+    id: 'u_urob',
+    name: 'Urobilinogênio, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['urobilinogenio urina', 'urobilinogenio na urina', 'urobilinogenio'],
+  },
+  {
+    id: 'u_bil',
+    name: 'Bilirrubina, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['bilirrubina urina', 'bilirrubina na urina', 'bilirubin urine'],
+  },
+  {
+    id: 'u_sang',
+    name: 'Sangue (Hemoglobina), Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: [
+      'sangue urina',
+      'hemoglobina urina',
+      'hemoglobin urine',
+      'blood urine',
+      'sangue na urina',
+    ],
+  },
+  {
+    id: 'u_est_leuc',
+    name: 'Esterase Leucocitária, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['esterase leucocitaria urina', 'esterase leucocitaria', 'leukocyte esterase'],
+  },
+  {
+    id: 'u_leuc',
+    name: 'Leucócitos, Urina',
+    group: 'urina',
+    unit: '/µL',
+    range: [0, 5],
+    aliases: ['leucocitos urina', 'leucocitos na urina', 'leukocytes urine'],
+  },
+  {
+    id: 'u_hemac',
+    name: 'Hemácias, Urina',
+    group: 'urina',
+    unit: '/µL',
+    range: [0, 4],
+    aliases: ['hemacias urina', 'hemacias na urina', 'rbc urine'],
+  },
+  {
+    id: 'u_epit',
+    name: 'Células Epiteliais, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['celulas epiteliais urina', 'celulas epiteliais', 'epithelial cells urine'],
+  },
+  {
+    id: 'u_muco',
+    name: 'Muco, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['muco urina', 'muco na urina', 'muco', 'filamento de muco urina'],
+  },
+  {
+    id: 'u_cilindros',
+    name: 'Cilindros Hialinos, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['cilindros hialinos urina', 'cilindros hialinos', 'hyaline casts'],
+  },
+  {
+    id: 'u_cristais',
+    name: 'Cristais, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['cristais urina', 'cristais na urina', 'cristais'],
+  },
+  {
+    id: 'u_leveduras',
+    name: 'Leveduras, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['leveduras urina', 'leveduras', 'leveduras na urina'],
+  },
+  {
+    id: 'u_bacterias',
+    name: 'Bactérias, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['bacterias urina', 'bacterias na urina', 'bacterias', 'bacteria urine'],
+  },
+  {
+    id: 'u_esperm',
+    name: 'Espermatozoides, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['espermatozoides urina', 'espermatozoides', 'sperm urine'],
+  },
+  {
+    id: 'u_moco_sed',
+    name: 'Muco Filamentoso, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['muco filamentoso urina', 'muco filamentoso', 'mucus filaments urine'],
+  },
+  {
+    id: 'u_sed',
+    name: 'Sedimento, Urina',
+    group: 'urina',
+    textOnly: true,
+    aliases: ['sedimento', 'sedimento urina', 'sedimentoscopia', 'sedimentoscopia urina'],
+  },
+  // -------------------------------------------------- UROCULTURA
+  {
+    id: 'uc_isolado_1',
+    name: 'ISOLADO 1 (Urocultura)',
+    group: 'urocultura',
+    textOnly: true,
+    aliases: ['isolado 1', 'isolado1', 'isolado 1 negativo'],
+  },
+  {
+    id: 'uc_isolado_2',
+    name: 'ISOLADO 2 (Urocultura)',
+    group: 'urocultura',
+    textOnly: true,
+    aliases: ['isolado 2', 'isolado2'],
+  },
+  {
+    id: 'uc_isolado_3',
+    name: 'ISOLADO 3 (Urocultura)',
+    group: 'urocultura',
+    textOnly: true,
+    aliases: ['isolado 3', 'isolado3'],
+  },
+  {
+    id: 'uc_col',
+    name: 'Colonização / UFC',
+    group: 'urocultura',
+    textOnly: true,
+    aliases: [
+      'colonizacao',
+      'colonizacao urina',
+      'ufc',
+      'ufc ml',
+      'unidades formadoras de colonia',
+      'contagem de colonias',
+    ],
+  },
+  // -------------------------------------------------- PARASITOLÓGICO
+  {
+    id: 'pa_resultado',
+    name: 'Resultado Parasitológico',
+    group: 'parasitologico',
+    textOnly: true,
+    aliases: [
+      'resultado parasitologico',
+      'parasitologico de fezes',
+      'parasitologico',
+      'protozoarios',
+      'helmintos',
+      'entamoeba',
+      'giardia',
+      'endolimax nana',
+      'entamoeba coli',
+      'amoeba',
+      'lamina',
+    ],
+  },
+  {
+    id: 'pa_metodo',
+    name: 'Método (Parasitológico)',
+    group: 'parasitologico',
+    textOnly: true,
+    aliases: ['parasitologico de fezes metodo', 'metodo hoffman', 'metodo faust', 'kato katz'],
+  },
   // -------------------------------------------------- AUTOIMUNE / INFECCIOSAS
   {
     id: 'ana',
@@ -1086,3 +1347,48 @@ const NORMALIZED_MARKERS: (MarkerSpec & { _aliases: string[] })[] = PANEL_MARKER
 }))
 
 export { NORMALIZED_MARKERS }
+
+// ------------------------------------------------------------------
+// Roteamento de registros avulsos (fora do catálogo) por padrão de nome
+// ------------------------------------------------------------------
+
+/**
+ * Classifica um registro de profile_biomarkers que não casou com nenhum
+ * marcador do catálogo em um dos grupos de laudo. Nomes de urina SEM o
+ * sufixo "(Urina)" só são roteados quando não colidem com marcadores de
+ * sangue de mesmo nome (ex.: "Glicose" avulso NÃO vira "Glicose (Urina)").
+ */
+/** Grupos de laudo montados com os registros avulsos, na ordem exibida na tela. */
+const RECORD_GROUPS: { id: PanelGroupId; title: string; subtitle?: string }[] = [
+  { id: 'urina', title: 'Urina tipo 1', subtitle: 'EAS — exame sumário de urina e sedimento' },
+  { id: 'urocultura', title: 'Urocultura', subtitle: 'Cultura de urina e antibiograma' },
+  { id: 'parasitologico', title: 'Parasitológico', subtitle: 'Parasitológico de fezes' },
+]
+
+const RECORD_GROUP_PATTERNS: { group: PanelGroupId; re: RegExp }[] = [
+  {
+    group: 'urocultura',
+    re: /urocultura|\bufc\b|coloniza|^isolado\b|^isolado\d/,
+  },
+  {
+    group: 'parasitologico',
+    re: /parasitolog|protozoari|helmint|entamoeb|amoeba|giardia|endolimax|oocist|quisto|^lamina\b/,
+  },
+  {
+    group: 'urina',
+    // Nomes ambíguos com o sangue (glicose, hemoglobina, bilirrubina,
+    // leucocitos, hemacias) só entram aqui com "urina" no nome.
+    re: /\burina\b|^(cor|aspecto|densidade|ph|proteina|proteinas|cetona|cetonas|nitrito|nitritos|urobilinogenio|leveduras|sedimento|sedimentoscopia|esterase leucocitaria|celulas epiteliais|muco|cilindros hialinos|cristais|bacterias)$/,
+  },
+]
+
+export { RECORD_GROUPS }
+
+export function recordGroupFor(name: string): PanelGroupId | null {
+  const key = normalizeName(name)
+  if (!key) return null
+  for (const p of RECORD_GROUP_PATTERNS) {
+    if (p.re.test(key)) return p.group
+  }
+  return null
+}
