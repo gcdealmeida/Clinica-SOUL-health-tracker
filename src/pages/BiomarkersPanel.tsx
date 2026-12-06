@@ -11,7 +11,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { ThermometerGauge } from '@/components/profile/ThermometerGauge'
 import { Navbar } from '@/components/Navbar'
 import { Search, ChevronDown, ArrowDown, ArrowUp, Minimize2, FlaskConical } from 'lucide-react'
-import { buildBiomarkerPanel, PanelMarkerData, PanelMarkerStatus } from '@/lib/biomarkerPanelData'
+import {
+  buildBiomarkerPanel,
+  PanelMarkerData,
+  PanelMarkerStatus,
+  UnmatchedBiomarker,
+} from '@/lib/biomarkerPanelData'
 import { cn } from '@/lib/utils'
 
 function formatDateBR(dateStr?: string): string | null {
@@ -206,6 +211,36 @@ function GroupSection({
   )
 }
 
+/** Cartão simples de um resultado gravado fora do catálogo do painel. */
+function UnmatchedCard({ u }: { u: UnmatchedBiomarker }) {
+  const dateLabel = formatDateBR(u.date)
+  return (
+    <div className="rounded-xl border border-border/70 bg-card p-3.5 sm:p-4">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm font-semibold text-foreground truncate">{u.name}</p>
+        <p className="text-sm sm:text-base font-bold text-foreground tabular-nums shrink-0">
+          {u.value}
+          {u.unit && (
+            <span className="ml-1 text-[11px] font-medium text-muted-foreground">{u.unit}</span>
+          )}
+        </p>
+      </div>
+      {(dateLabel || u.sourcePage) && (
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
+          {dateLabel && <span>Exame de {dateLabel}</span>}
+          {dateLabel && u.sourcePage && <span> · </span>}
+          {u.sourcePage && <span>página {u.sourcePage}</span>}
+        </p>
+      )}
+      {u.evidence && (
+        <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground/90 truncate">
+          {u.evidence}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export default function BiomarkersPanelPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -261,6 +296,24 @@ export default function BiomarkersPanelPage() {
   }, [panel, query, outOnly])
 
   const shownMarkers = filteredGroups.reduce((acc, g) => acc + g.markers.length, 0)
+
+  // Resultados gravados que não são marcadores do catálogo (linhas de urina/EAS,
+  // parasitologia, índices fora do painel, lixo de OCR) — nada é escondido: TODO
+  // resultado gravado de um laudo aparece na seção "Outros resultados gravados".
+  const [otherOpen, setOtherOpen] = useState(false)
+  const unmatched = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    if (!q) return panel.unmatched
+    return panel.unmatched.filter((u) => `${u.name} ${u.value || ''}`.toLowerCase().includes(q))
+  }, [panel.unmatched, query])
+  const unmatchedSlice = otherOpen ? unmatched : unmatched.slice(0, 8)
+  const unmatchedTailCount = unmatched.length - unmatchedSlice.length
+  const unmatchedHeader =
+    unmatched.length > 0
+      ? `${unmatched.length} resultado${unmatched.length !== 1 ? 's' : ''} gravado${
+          unmatched.length !== 1 ? 's' : ''
+        } fora do painel`
+      : ''
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-background to-muted/30">
@@ -358,6 +411,53 @@ export default function BiomarkersPanelPage() {
         {filteredGroups.map((g) => (
           <GroupSection key={g.id} title={g.title} subtitle={g.subtitle} markers={g.markers} />
         ))}
+
+        {/* Outros resultados gravados (fora do catálogo do painel) */}
+        {!loading && unmatched.length > 0 && !outOnly && (
+          <Card className="border-border/70 bg-card/80">
+            <CardContent className="p-0">
+              <button
+                type="button"
+                onClick={() => setOtherOpen((o) => !o)}
+                className="w-full flex items-center justify-between gap-2 p-4 text-left"
+                aria-expanded={otherOpen}
+              >
+                <div className="min-w-0">
+                  <h2 className="text-base font-bold tracking-tight text-foreground">
+                    Outros resultados gravados
+                  </h2>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">{unmatchedHeader}</p>
+                  <p className="text-[11px] text-muted-foreground/80 mt-0.5">
+                    Linhas do laudo fora do catálogo do painel (ex.: urina, parasitologia, índices)
+                    — nada é escondido.
+                  </p>
+                </div>
+                <ChevronDown
+                  className={cn(
+                    'h-5 w-5 text-muted-foreground transition-transform shrink-0',
+                    otherOpen && 'rotate-180',
+                  )}
+                />
+              </button>
+              {otherOpen && (
+                <div className="px-3 pb-3 sm:px-4 sm:pb-4 space-y-2">
+                  {unmatchedSlice.map((u) => (
+                    <UnmatchedCard key={u.id} u={u} />
+                  ))}
+                  {unmatchedTailCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setOtherOpen(true)}
+                      className="w-full rounded-xl border border-dashed border-border/70 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/40"
+                    >
+                      Mostrar os {unmatchedTailCount} restantes
+                    </button>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {!loading && filteredGroups.length > 0 && (
           <p className="text-center text-[11px] text-muted-foreground pb-4">

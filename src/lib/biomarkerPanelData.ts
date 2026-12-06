@@ -60,6 +60,18 @@ const COLOR_IN = '#10b981'
 const COLOR_OUT = '#f59e0b'
 const COLOR_NONE = '#94a3b8'
 
+/** Registro de profile_biomarkers que não casou com nenhum marcador do catálogo. */
+export interface UnmatchedBiomarker {
+  id: string
+  name: string
+  value: string
+  unit: string
+  date?: string
+  sourcePage?: string
+  evidence?: string
+  sourceExam?: string
+}
+
 // ------------------------------------------------------------------
 // Matching de registros de profile_biomarkers para um marcador do painel
 // ------------------------------------------------------------------
@@ -344,6 +356,7 @@ export interface BuildPanelInput {
 export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
   groups: { id: string; title: string; subtitle?: string; markers: PanelMarkerData[] }[]
   totals: { total: number; withData: number; outOfRange: number }
+  unmatched: UnmatchedBiomarker[]
 } {
   // Índice dos registros de profile_biomarkers por alias normalizado
   const byAlias = new Map<string, ProfileBiomarker[]>()
@@ -361,6 +374,36 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
     subtitle: g.subtitle,
     markers: [] as PanelMarkerData[],
   }))
+
+  // Registros que NÃO casam com nenhum marcador do catálogo (linhas de EAS/
+  // parasitologia, índices fora do painel, lixo de OCR como "ISOLADO 1:")
+  // nunca são descartados: voltam como "Outros resultados" na tela, para que
+  // TODO resultado gravado de um laudo fique visível.
+  const matchedIds = new Set<string>()
+  for (const spec of PANEL_MARKERS) {
+    if (spec.special) continue
+    for (const rec of matchBioRecords(spec, byAlias)) matchedIds.add(rec.id)
+  }
+  const unmatched: UnmatchedBiomarker[] = biomarkers
+    .filter((r) => !matchedIds.has(r.id))
+    .sort((a, b) => (b.created || '').localeCompare(a.created || ''))
+    .map((r) => {
+      const extra = r as unknown as {
+        source_page?: string
+        evidence?: string
+        source_exam?: string
+      }
+      return {
+        id: r.id,
+        name: r.name,
+        value: r.value,
+        unit: r.unit || '',
+        date: r.date,
+        sourcePage: extra.source_page || undefined,
+        evidence: extra.evidence || undefined,
+        sourceExam: extra.source_exam || undefined,
+      }
+    })
 
   let withData = 0
   let outOfRange = 0
@@ -450,5 +493,5 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
   }
 
   const totals = { total: PANEL_MARKERS.length, withData, outOfRange }
-  return { groups: groups.filter((g) => g.markers.length > 0), totals }
+  return { groups: groups.filter((g) => g.markers.length > 0), totals, unmatched }
 }
