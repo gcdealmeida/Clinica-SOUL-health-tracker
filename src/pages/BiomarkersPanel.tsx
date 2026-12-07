@@ -212,13 +212,28 @@ function GroupSection({
   )
 }
 
+/** Selo para valores impressos no laudo que o laboratório calcula (não medidos). */
+function LabCalculatedBadge() {
+  return (
+    <span
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-700 dark:text-sky-400"
+      title="Valor impresso no laudo, calculado pelo laboratório (não medido diretamente)"
+    >
+      calculado pelo laboratório
+    </span>
+  )
+}
+
 /** Cartão simples de um resultado gravado fora do catálogo do painel. */
 function UnmatchedCard({ u }: { u: UnmatchedBiomarker }) {
   const dateLabel = formatDateBR(u.date)
   return (
     <div className="rounded-xl border border-border/70 bg-card p-3.5 sm:p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-sm font-semibold text-foreground truncate">{u.name}</p>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <p className="text-sm font-semibold text-foreground truncate">{u.name}</p>
+          {u.labCalculated && <LabCalculatedBadge />}
+        </div>
         <p className="text-sm sm:text-base font-bold text-foreground tabular-nums shrink-0">
           {u.value}
           {u.unit && (

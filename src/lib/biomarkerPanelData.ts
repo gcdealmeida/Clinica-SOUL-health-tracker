@@ -74,6 +74,18 @@ export interface UnmatchedBiomarker {
   sourcePage?: string
   evidence?: string
   sourceExam?: string
+  /** Valor impresso no laudo e calculado pelo laboratório (ex.: Glicemia Média Estimada). */
+  labCalculated?: boolean
+}
+
+/**
+ * Resultados impressos no laudo que o laboratório calcula (não medidos
+ * diretamente). Decisão do usuário: Glicemia Média Estimada é válida e
+ * recebe o selo "calculado pelo laboratório".
+ */
+function isLabCalculatedName(name: string): boolean {
+  const key = normalizeName(name)
+  return key.includes('glicemia media estimada') || key.includes('glicemia media')
 }
 
 // ------------------------------------------------------------------
@@ -415,6 +427,7 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
       sourcePage: extra.source_page || undefined,
       evidence: extra.evidence || undefined,
       sourceExam: extra.source_exam || undefined,
+      labCalculated: isLabCalculatedName(r.name || ''),
     }
   }
 
