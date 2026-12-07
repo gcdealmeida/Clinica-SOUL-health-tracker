@@ -108,7 +108,9 @@ function matchBioRecords(
   byAlias: Map<string, ProfileBiomarker[]>,
 ): ProfileBiomarker[] {
   const candidates = new Map<string, ProfileBiomarker>()
-  for (const alias of [normalizeName(spec.name), ...(spec.aliases || [])]) {
+  // Aliases também passam por normalizeName: "V.C.M." e "H.C.M." no catálogo
+  // precisam chegar à mesma chave que o nome gravado ("v c m", "h c m").
+  for (const alias of [normalizeName(spec.name), ...(spec.aliases || []).map(normalizeName)]) {
     for (const rec of byAlias.get(alias) || []) {
       if (!candidates.has(rec.id)) candidates.set(rec.id, rec)
     }
