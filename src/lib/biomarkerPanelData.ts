@@ -70,6 +70,7 @@ export interface UnmatchedBiomarker {
   value: string
   unit: string
   date?: string
+  created?: string
   sourcePage?: string
   evidence?: string
   sourceExam?: string
@@ -410,6 +411,7 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
       value: r.value,
       unit: r.unit || '',
       date: r.date,
+      created: r.created || undefined,
       sourcePage: extra.source_page || undefined,
       evidence: extra.evidence || undefined,
       sourceExam: extra.source_exam || undefined,
