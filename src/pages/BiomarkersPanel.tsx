@@ -15,6 +15,7 @@ import {
   buildBiomarkerPanel,
   PanelMarkerData,
   PanelMarkerStatus,
+  RecordGroupData,
   UnmatchedBiomarker,
 } from '@/lib/biomarkerPanelData'
 import { cn } from '@/lib/utils'
@@ -241,6 +242,58 @@ function UnmatchedCard({ u }: { u: UnmatchedBiomarker }) {
   )
 }
 
+/** Seção de um grupo de laudo (Urina tipo 1 / Urocultura / Parasitológico). */
+function RecordGroupSection({ group }: { group: RecordGroupData }) {
+  // Grupo sempre inicia aberto; o usuário pode recolher pelo cabeçalho.
+  const [expanded, setExpanded] = useState(true)
+  const records = group.records
+
+  return (
+    <Card className="border-border/70 bg-card/80">
+      <CardContent className="p-0">
+        <button
+          type="button"
+          onClick={() => setExpanded((e) => !e)}
+          className="w-full flex items-center justify-between gap-2 p-4 text-left"
+          aria-expanded={expanded}
+        >
+          <div className="min-w-0">
+            <h2 className="text-base font-bold tracking-tight text-foreground">{group.title}</h2>
+            {group.subtitle && (
+              <p className="text-[11px] text-muted-foreground">{group.subtitle}</p>
+            )}
+            <p className="text-[11px] text-muted-foreground mt-0.5">
+              {records.length}/{group.records.length} com resultado
+            </p>
+            {!expanded && records.length > 0 && (
+              <p className="text-[11px] text-muted-foreground/80 mt-0.5 truncate max-w-[60ch]">
+                {records
+                  .slice(0, 3)
+                  .map((r) => `${r.name} ${r.value}${r.unit ? ` ${r.unit}` : ''}`)
+                  .join(' · ')}
+              </p>
+            )}
+          </div>
+          <ChevronDown
+            className={cn(
+              'h-5 w-5 text-muted-foreground transition-transform shrink-0',
+              expanded && 'rotate-180',
+            )}
+          />
+        </button>
+
+        {expanded && (
+          <div className="px-3 pb-3 sm:px-4 sm:pb-4 space-y-2">
+            {records.map((r) => (
+              <UnmatchedCard key={r.id} u={r} />
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
 export default function BiomarkersPanelPage() {
   const { user } = useAuth()
   const navigate = useNavigate()
@@ -296,6 +349,23 @@ export default function BiomarkersPanelPage() {
   }, [panel, query, outOnly])
 
   const shownMarkers = filteredGroups.reduce((acc, g) => acc + g.markers.length, 0)
+
+  // Grupos de laudo (Urina tipo 1 / Urocultura / Parasitológico): montados na
+  // camada de dados a partir dos registros avulsos. Não se misturam com os
+  // marcadores de sangue do catálogo — o roteamento por material já é feito em
+  // biomarkerPanels.ts (Glicose (Urina) ≠ Glicose de sangue).
+  const shownRecordGroups = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    return panel.recordGroups
+      .map((g) => ({
+        ...g,
+        records: q
+          ? g.records.filter((r) => `${r.name} ${r.value || ''}`.toLowerCase().includes(q))
+          : g.records,
+      }))
+      .filter((g) => g.records.length > 0)
+  }, [panel.recordGroups, query])
+  const shownRecordGroupsCount = shownRecordGroups.reduce((acc, g) => acc + g.records.length, 0)
 
   // Resultados gravados que não são marcadores do catálogo (linhas de urina/EAS,
   // parasitologia, índices fora do painel, lixo de OCR) — nada é escondido: TODO
@@ -411,6 +481,11 @@ export default function BiomarkersPanelPage() {
         {filteredGroups.map((g) => (
           <GroupSection key={g.id} title={g.title} subtitle={g.subtitle} markers={g.markers} />
         ))}
+
+        {/* Grupos de laudo: Urina tipo 1, Urocultura e Parasitológico */}
+        {!loading &&
+          !outOnly &&
+          shownRecordGroups.map((g) => <RecordGroupSection key={g.id} group={g} />)}
 
         {/* Outros resultados gravados (fora do catálogo do painel) */}
         {!loading && unmatched.length > 0 && !outOnly && (
