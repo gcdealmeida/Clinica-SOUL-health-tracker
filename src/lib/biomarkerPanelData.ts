@@ -54,6 +54,10 @@ export interface PanelMarkerData {
   maxDisplay: number
   segments: ReferenceRangeSegment[]
   referenceText: string
+  /** Nome impresso no laudo do registro exibido (o valor vem SEMPRE do registro). */
+  recordName: string | null
+  /** Selo "calculado pelo laboratório" (valor impresso no laudo calculado, não medido). */
+  labCalculated: boolean
   /** Descrição clínica vinda do catálogo do Profile, quando existe. */
   description?: string
   clinicalNote?: string
@@ -458,7 +462,12 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
     const group = groups.find((g) => g.id === spec.group)
     if (!group) continue
 
-    const bios = spec.special ? [] : matchBioRecords(spec, byAlias).map((r) => toBioPoint(spec, r))
+    // Registros que casam com este marcador (mais recente primeiro). O card
+    // exibe o NOME IMPRESSO NO LAUDO do registro atual, nunca o nome do
+    // catálogo — o que o laboratório escreveu é o que aparece na tela.
+    const recs = spec.special ? [] : matchBioRecords(spec, byAlias)
+    const currentRec = recs[0]
+    const bios = recs.map((r) => toBioPoint(spec, r))
     const points = pointsFor(spec, bios, metrics)
 
     const current = points[0]
@@ -534,6 +543,8 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
       segments: gauge.segments,
       referenceText: gauge.referenceText,
       description: def?.description,
+      recordName: currentRec ? currentRec.name || null : null,
+      labCalculated: currentRec ? isLabCalculatedName(currentRec.name || '') : false,
       clinicalNote: def?.clinicalNote,
     })
   }

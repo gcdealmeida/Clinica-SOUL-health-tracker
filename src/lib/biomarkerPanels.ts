@@ -145,7 +145,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     unit: 'nmol/L',
     range: [0, 75],
     borderline: [75, 125],
-    aliases: ['lp a', 'lpa', 'lipoproteina a', 'lp a particle number'],
+    aliases: ['lp a', 'lpa', 'lipoproteina a', 'lipoproteina lp a', 'lp a particle number'],
   },
   {
     id: 'hscrp',
@@ -162,6 +162,8 @@ export const PANEL_MARKERS: MarkerSpec[] = [
       'proteina c reativa ultrassensivel pcr us',
       'proteina c reativa ultrassensivel',
       'crp ultrassensivel',
+      'pcr ultrassensivel',
+      'pcr us',
     ],
   },
   {
@@ -202,7 +204,13 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     ideal: [90, 200],
     optimalLabel: 'Optimal',
     range: [60, 89],
-    aliases: ['egfr', 'tfg', 'taxa de filtracao glomerular', 'filtracao glomerular'],
+    aliases: [
+      'egfr',
+      'tfg',
+      'taxa de filtracao glomerular',
+      'estimativa da taxa de filtracao glomerular',
+      'filtracao glomerular',
+    ],
   },
   {
     id: 'creat',
@@ -363,7 +371,17 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'liver_pancreas',
     unit: 'U/L',
     range: [5, 42],
-    aliases: ['ast', 'tgo', 'ast tgo', 'transaminase oxalacetica'],
+    aliases: [
+      'ast',
+      'tgo',
+      'ast tgo',
+      'got',
+      'got ast',
+      'tgo ast',
+      'transaminase oxalacetica',
+      'transaminase glutamico oxalacetica',
+      'aspartato aminotransferase',
+    ],
   },
   {
     id: 'alt',
@@ -371,7 +389,17 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'liver_pancreas',
     unit: 'U/L',
     range: [5, 49],
-    aliases: ['alt', 'tgp', 'alt tgp', 'transaminase piruvica'],
+    aliases: [
+      'alt',
+      'tgp',
+      'alt tgp',
+      'gpt',
+      'gpt alt',
+      'tgp alt',
+      'transaminase piruvica',
+      'transaminase glutamico piruvica',
+      'alanina aminotransferase',
+    ],
   },
   {
     id: 'alp',
@@ -444,6 +472,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
       'fasting glucose',
       'glicemia',
       'glicose jejum',
+      'glicemia em jejum',
     ],
   },
   {
@@ -463,7 +492,13 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     ideal: [4, 5.6],
     optimalLabel: 'Normal',
     borderline: [5.7, 6.4],
-    aliases: ['hba1c', 'hemoglobina glicada', 'hemoglobina glicada hba1c'],
+    aliases: [
+      'hba1c',
+      'hemoglobina glicada',
+      'hemoglobina glicada hba1c',
+      'resultado hba1c',
+      'resultado hemoglobina glicada',
+    ],
   },
   {
     id: 'ins',
@@ -547,7 +582,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'blood',
     unit: 'fL',
     range: [80, 100],
-    aliases: ['vcm', 'mcv', 'volume corpuscular medio'],
+    aliases: ['vcm', 'mcv', 'v c m', 'volume corpuscular medio'],
   },
   {
     id: 'rdw',
@@ -563,7 +598,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'blood',
     unit: 'pg',
     range: [27, 33],
-    aliases: ['hcm', 'mch', 'hemoglobina corpuscular media'],
+    aliases: ['hcm', 'mch', 'h c m', 'hemoglobina corpuscular media'],
   },
   {
     id: 'mchc',
@@ -571,7 +606,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'blood',
     unit: 'g/dL',
     range: [31.5, 36],
-    aliases: ['chcm', 'mchc', 'concentracao de hemoglobina corpuscular media'],
+    aliases: ['chcm', 'mchc', 'c h c m', 'concentracao de hemoglobina corpuscular media'],
   },
   {
     id: 'neut',
@@ -580,7 +615,15 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     unit: '10³/µL',
     range: [1.8, 7.7],
     scales: { ul: 0.001, '103ul': 1, milul: 1 },
-    aliases: ['neutrofilos', 'neutrophil count', 'neutrofilos segmentados'],
+    aliases: [
+      'neutrofilos',
+      'neutrophil count',
+      'neutrofilos segmentados',
+      'segmentados relativo',
+      'segmentados absoluto',
+      'neutrofilos relativo',
+      'neutrofilos absoluto',
+    ],
   },
   {
     id: 'neutpct',
@@ -596,7 +639,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'blood',
     unit: '%',
     range: [0, 3],
-    aliases: ['bastonetes', 'band form neutrophils'],
+    aliases: ['bastonetes', 'bastonetes relativo', 'bastonetes absoluto', 'band form neutrophils'],
   },
   {
     id: 'lymph',
@@ -605,7 +648,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     unit: '10³/µL',
     range: [1.0, 4.8],
     scales: { ul: 0.001, '103ul': 1, milul: 1 },
-    aliases: ['linfocitos', 'lymphocyte count'],
+    aliases: ['linfocitos', 'linfocitos relativo', 'linfocitos absoluto', 'lymphocyte count'],
   },
   {
     id: 'lymphpct',
@@ -622,7 +665,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     unit: '10³/µL',
     range: [0.2, 1.0],
     scales: { ul: 0.001, '103ul': 1, milul: 1 },
-    aliases: ['monocitos', 'monocyte count'],
+    aliases: ['monocitos', 'monocitos relativo', 'monocitos absoluto', 'monocyte count'],
   },
   {
     id: 'monopct',
@@ -639,7 +682,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     unit: '10³/µL',
     range: [0.02, 0.5],
     scales: { ul: 0.001, '103ul': 1, milul: 1 },
-    aliases: ['eosinofilos', 'eosinophil count'],
+    aliases: ['eosinofilos', 'eosinofilos relativo', 'eosinofilos absoluto', 'eosinophil count'],
   },
   {
     id: 'eospct',
@@ -656,7 +699,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     unit: '10³/µL',
     range: [0, 0.2],
     scales: { ul: 0.001, '103ul': 1, milul: 1 },
-    aliases: ['basofilos', 'basophil count'],
+    aliases: ['basofilos', 'basofilos relativo', 'basofilos absoluto', 'basophil count'],
   },
   {
     id: 'basopct',
@@ -857,7 +900,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'electrolytes',
     unit: 'mmol/L',
     range: [1.12, 1.32],
-    aliases: ['calcio ionico', 'free calcium', 'calcio livre'],
+    aliases: ['calcio ionico', 'calcio ionizavel', 'free calcium', 'calcio livre'],
   },
   {
     id: 'co2',
@@ -967,7 +1010,13 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     unit: 'ng/mL',
     ideal: [30, 100],
     optimalLabel: 'Normal',
-    aliases: ['vitamina d 25 oh', 'vitamina d', '25 hydroxy vitamin d'],
+    aliases: [
+      'vitamina d 25 oh',
+      'vitamina d',
+      '25 hidroxi vitamina d',
+      '25 oh vitamina d',
+      '25 hydroxy vitamin d',
+    ],
   },
   {
     id: 'alp_bone',
@@ -986,7 +1035,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     unit: 'ng/mL',
     ideal: [30, 100],
     optimalLabel: 'Normal',
-    aliases: ['vitamina d 25 oh', 'vitamina d'],
+    aliases: ['vitamina d 25 oh', 'vitamina d', '25 hidroxi vitamina d', '25 oh vitamina d'],
   },
   {
     id: 'folate',
@@ -1019,7 +1068,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'nutrients',
     unit: 'pg/mL',
     range: [200, 900],
-    aliases: ['vitamina b12', 'b12', 'cobalamina'],
+    aliases: ['vitamina b12', 'b12', 'vitamina b 12', 'cobalamina'],
   },
   {
     id: 'zinc',
@@ -1100,6 +1149,8 @@ export const PANEL_MARKERS: MarkerSpec[] = [
       'cetonas da urina',
       'cetona urina',
       'cetonas',
+      'c ceto',
+      'corpos ceto',
       'corpos cetonicos urina',
       'ketones urine',
     ],
@@ -1130,7 +1181,13 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     name: 'Bilirrubina, Urina',
     group: 'urina',
     textOnly: true,
-    aliases: ['bilirrubina urina', 'bilirrubina na urina', 'bilirubin urine'],
+    aliases: [
+      'bilirrubina urina',
+      'bilirrubina na urina',
+      'pig biliares',
+      'pigmentos biliares',
+      'bilirubin urine',
+    ],
   },
   {
     id: 'u_sang',
@@ -1187,7 +1244,12 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     name: 'Cilindros Hialinos, Urina',
     group: 'urina',
     textOnly: true,
-    aliases: ['cilindros hialinos urina', 'cilindros hialinos', 'hyaline casts'],
+    aliases: [
+      'cilindros hialinos urina',
+      'cilindros hialinos',
+      'cilindros patologicos',
+      'hyaline casts',
+    ],
   },
   {
     id: 'u_cristais',
@@ -1378,7 +1440,7 @@ const RECORD_GROUP_PATTERNS: { group: PanelGroupId; re: RegExp }[] = [
     group: 'urina',
     // Nomes ambíguos com o sangue (glicose, hemoglobina, bilirrubina,
     // leucocitos, hemacias) só entram aqui com "urina" no nome.
-    re: /\burina\b|^(cor|aspecto|densidade|ph|proteina|proteinas|cetona|cetonas|nitrito|nitritos|urobilinogenio|leveduras|sedimento|sedimentoscopia|esterase leucocitaria|celulas epiteliais|muco|cilindros hialinos|cristais|bacterias)$/,
+    re: /\burina\b|^(cor|aspecto|densidade|ph|proteina|proteinas|cetona|cetonas|nitrito|nitritos|urobilinogenio|leveduras|sedimento|sedimentoscopia|esterase leucocitaria|celulas epiteliais|muco|cilindros|cristais|bacterias)$/,
   },
 ]
 

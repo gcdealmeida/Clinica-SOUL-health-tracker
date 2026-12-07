@@ -75,7 +75,10 @@ function MarkerCard({ m }: { m: PanelMarkerData }) {
       >
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <p className="text-sm font-semibold text-foreground truncate">{m.spec.name}</p>
+            <p className="text-sm font-semibold text-foreground truncate">
+              {m.recordName || m.spec.name}
+            </p>
+            {m.labCalculated && <LabCalculatedBadge />}
             <StatusChip status={m.status} label={m.statusLabel} color={m.statusColor} />
           </div>
           <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground">
@@ -385,14 +388,15 @@ export default function BiomarkersPanelPage() {
   // Resultados gravados que não são marcadores do catálogo (linhas de urina/EAS,
   // parasitologia, índices fora do painel, lixo de OCR) — nada é escondido: TODO
   // resultado gravado de um laudo aparece na seção "Outros resultados gravados".
-  const [otherOpen, setOtherOpen] = useState(false)
+  // Aberto por padrão: TODO resultado gravado tem que ficar visível — nenhum
+  // pode ficar escondido atrás de um clique (regra do usuário).
+  const [otherOpen, setOtherOpen] = useState(true)
   const unmatched = useMemo(() => {
     const q = query.trim().toLowerCase()
     if (!q) return panel.unmatched
     return panel.unmatched.filter((u) => `${u.name} ${u.value || ''}`.toLowerCase().includes(q))
   }, [panel.unmatched, query])
-  const unmatchedSlice = otherOpen ? unmatched : unmatched.slice(0, 8)
-  const unmatchedTailCount = unmatched.length - unmatchedSlice.length
+  const unmatchedSlice = unmatched
   const unmatchedHeader =
     unmatched.length > 0
       ? `${unmatched.length} resultado${unmatched.length !== 1 ? 's' : ''} gravado${
@@ -416,6 +420,12 @@ export default function BiomarkersPanelPage() {
                 ? 'Carregando seus resultados…'
                 : `${panel.totals.withData} de ${panel.totals.total} marcadores com resultado · ${panel.totals.outOfRange} fora da faixa`}
             </p>
+            {!loading && (
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {panel.recordedCount} de {panel.grandTotal} resultados gravados exibidos nesta
+                página (todos os grupos + Outros) — nenhum fica invisível
+              </p>
+            )}
           </div>
           {/* Filtro Fora da faixa / Todos */}
           <div className="flex items-center gap-2 self-start sm:self-auto">
@@ -534,15 +544,6 @@ export default function BiomarkersPanelPage() {
                   {unmatchedSlice.map((u) => (
                     <UnmatchedCard key={u.id} u={u} />
                   ))}
-                  {unmatchedTailCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setOtherOpen(true)}
-                      className="w-full rounded-xl border border-dashed border-border/70 py-2 text-xs font-semibold text-muted-foreground hover:bg-muted/40"
-                    >
-                      Mostrar os {unmatchedTailCount} restantes
-                    </button>
-                  )}
                 </div>
               )}
             </CardContent>
