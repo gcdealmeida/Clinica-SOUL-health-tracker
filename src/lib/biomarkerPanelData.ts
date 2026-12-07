@@ -388,6 +388,10 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
   unmatched: UnmatchedBiomarker[]
   /** Urina tipo 1 / Urocultura / Parasitológico montados com os registros avulsos. */
   recordGroups: RecordGroupData[]
+  /** Resultados gravados exibidos nesta página: catálogo + grupos de laudo + Outros. */
+  recordedCount: number
+  /** Total de resultados gravados recebidos pelo painel. */
+  grandTotal: number
 } {
   // Índice dos registros de profile_biomarkers por alias normalizado
   const byAlias = new Map<string, ProfileBiomarker[]>()
@@ -550,10 +554,20 @@ export function buildBiomarkerPanel({ biomarkers, metrics }: BuildPanelInput): {
   }
 
   const totals = { total: PANEL_MARKERS.length, withData, outOfRange }
+
+  // Contagem de resultados gravados: cada registro entra em exatamente um lugar
+  // (marcador do catálogo, grupo de laudo ou "Outros"), então a soma cobre tudo
+  // sem duplicar — nenhum resultado gravado fica invisível na página.
+  const shownRecordGroups = recordGroups.filter((g) => g.records.length > 0)
+  const recordGroupCount = shownRecordGroups.reduce((n, rg) => n + rg.records.length, 0)
+  const recordedCount = matchedIds.size + recordGroupCount + unmatched.length
+
   return {
     groups: groups.filter((g) => g.markers.length > 0),
     totals,
     unmatched,
-    recordGroups: recordGroups.filter((g) => g.records.length > 0),
+    recordGroups: shownRecordGroups,
+    recordedCount,
+    grandTotal: biomarkers.length,
   }
 }
