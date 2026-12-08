@@ -36,6 +36,13 @@ routerAdd(
     if (!auth || !auth.id) {
       return e.json(401, { error: 'Autenticação obrigatória.', code: 'UNAUTHENTICATED' })
     }
+    // Somente administradores (users.role = 'profissional') podem limpar importações.
+    if (auth.get('role') !== 'profissional') {
+      return e.json(403, {
+        error: 'Apenas administradores podem usar esta ação.',
+        code: 'FORBIDDEN',
+      })
+    }
 
     let body = {}
     try {
@@ -229,6 +236,10 @@ routerAdd(
           }
 
           // ---------- 1b. o próprio exam (arquivo no storage vai junto) ----------
+          // Guarda: só exames de importação. Exame arquivado real nunca é apagado.
+          if (String(exam.get('type') || '') !== 'importacao') {
+            throw new Error('exame não é de importação — preservado')
+          }
           $app.delete(exam)
           deleted.exams++
         } catch (delErr) {

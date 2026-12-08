@@ -33,6 +33,10 @@ import PendenciesSection from '@/components/sources/PendenciesSection'
 
 export default function SourcesPage() {
   const userName = pb.authStore.record?.name || 'Você'
+  // Administrador = profissional (users.role). Só ele vê as limpezas em massa.
+  const isAdmin = pb.authStore.record?.role === 'profissional'
+  // Nome do dono dos dados: a limpeza só executa se for digitado exatamente.
+  const patientName = String(pb.authStore.record?.name ?? '')
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -55,11 +59,15 @@ export default function SourcesPage() {
         {/* Pendências: valores importados sem destino, aguardando direcionamento */}
         <PendenciesSection />
 
-        {/* Limpeza de importações de teste (exames type='importacao' + fila) */}
-        <ClearImportsSection />
+        {isAdmin && (
+          <>
+            {/* Limpeza de importações de teste (exames type='importacao' + fila) */}
+            <ClearImportsSection patientName={patientName} />
 
-        {/* Limpeza COMPLETA do paciente: todos os exames, métricas e biomarcadores */}
-        <ClearAllDataSection />
+            {/* Limpeza COMPLETA do paciente: métricas, perfil e importações (exames arquivados preservados) */}
+            <ClearAllDataSection patientName={patientName} />
+          </>
+        )}
 
         {/* Devices & Apps */}
         <Card>

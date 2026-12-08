@@ -13,6 +13,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Trash2, Loader2, Eraser } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import {
   clearImportsPreview,
@@ -28,14 +30,16 @@ import {
  * de reenvio. Exames reais (type ≠ 'importacao') nunca são tocados; dados de
  * outros usuários também não.
  */
-export default function ClearImportsSection() {
+export default function ClearImportsSection({ patientName }: { patientName: string }) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [preview, setPreview] = useState<ClearImportsResult | null>(null)
+  const [typedName, setTypedName] = useState('')
 
   const openDialog = useCallback(async () => {
     setOpen(true)
     setPreview(null)
+    setTypedName('')
     try {
       setPreview(await clearImportsPreview())
     } catch (err) {
@@ -81,6 +85,8 @@ export default function ClearImportsSection() {
   const previewExams = preview?.deleted?.exams ?? 0
   const previewImports = preview?.deleted?.exam_imports ?? 0
   const previewBios = preview?.deleted?.profile_biomarkers ?? 0
+  // Confirmação: o nome digitado tem que ser exatamente o nome do paciente.
+  const nameMatches = patientName.trim() !== '' && typedName.trim() === patientName.trim()
 
   return (
     <Card>
@@ -122,10 +128,22 @@ export default function ClearImportsSection() {
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="clear-imports-confirm-name">
+              Para confirmar, digite seu nome completo: <strong>{patientName}</strong>
+            </Label>
+            <Input
+              id="clear-imports-confirm-name"
+              value={typedName}
+              onChange={(e) => setTypedName(e.target.value)}
+              disabled={loading}
+              autoComplete="off"
+            />
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={loading}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={loading || !preview}
+              disabled={loading || !preview || !nameMatches}
               onClick={(e) => {
                 e.preventDefault()
                 handleClear()

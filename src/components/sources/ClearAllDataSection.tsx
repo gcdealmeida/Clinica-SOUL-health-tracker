@@ -12,6 +12,8 @@ import {
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Trash2, Loader2, TriangleAlert } from 'lucide-react'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { toast } from 'sonner'
 import {
   clearPatientDataPreview,
@@ -32,7 +34,7 @@ import {
 // Ordem e rótulos em pt-BR para a prévia — as chaves espelham o `deleted`
 // devolvido pelo hook pocketbase/hooks/clear-patient-data.js.
 const DELETE_LABELS: { key: string; label: string }[] = [
-  { key: 'exams', label: 'exame(s) enviado(s)' },
+  { key: 'exams', label: 'importação(ões) de exame (laudos arquivados preservados)' },
   { key: 'exam_imports', label: 'registro(s) da fila de importação' },
   { key: 'health_metrics', label: 'medição(ões) de saúde (todas as categorias)' },
   { key: 'profile_biomarkers', label: 'biomarcador(es) do profile' },
@@ -53,14 +55,16 @@ const DELETE_LABELS: { key: string; label: string }[] = [
   { key: 'user_preferences_fields', label: 'dado(s) pessoais no perfil (sono, peso, altura…)' },
 ]
 
-export default function ClearAllDataSection() {
+export default function ClearAllDataSection({ patientName }: { patientName: string }) {
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [preview, setPreview] = useState<ClearPatientDataResult | null>(null)
+  const [typedName, setTypedName] = useState('')
 
   const openDialog = useCallback(async () => {
     setOpen(true)
     setPreview(null)
+    setTypedName('')
     try {
       setPreview(await clearPatientDataPreview())
     } catch (err) {
@@ -112,6 +116,9 @@ export default function ClearAllDataSection() {
     return () => clearTimeout(t)
   }, [open])
 
+  // Confirmação: o nome digitado tem que ser exatamente o nome do paciente.
+  const nameMatches = patientName.trim() !== '' && typedName.trim() === patientName.trim()
+
   // Só lista no diálogo as linhas com algo a apagar.
   const previewRows = preview
     ? DELETE_LABELS.filter((l) => (preview.deleted?.[l.key] ?? 0) > 0)
@@ -125,12 +132,13 @@ export default function ClearAllDataSection() {
           Limpar TUDO (recomeçar do zero)
         </CardTitle>
         <CardDescription>
-          Apaga da sua conta TODOS os exames enviados (inclusive laudos reais), a fila de
+          Apaga da sua conta as importações de exames (nunca os laudos arquivados), a fila de
           importação, TODAS as medições de saúde, biomarcadores, check-ins do Diário Emocional,
           dados de estilo de vida e do perfil clínico (condições, alergias, vacinas, eventos,
           genética, profissionais), medicações, refeições, dietas, análises de IA e lembretes — e
           zera os dados pessoais do perfil (sono, peso, altura…). Sua conta, metas e o layout do
-          painel (dashboard_metrics) não são afetados.
+          painel (dashboard_metrics) não são afetados. Exames arquivados (laudos reais) e seus
+          arquivos são preservados.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -181,10 +189,22 @@ export default function ClearAllDataSection() {
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor="clear-all-confirm-name">
+              Para confirmar, digite seu nome completo: <strong>{patientName}</strong>
+            </Label>
+            <Input
+              id="clear-all-confirm-name"
+              value={typedName}
+              onChange={(e) => setTypedName(e.target.value)}
+              disabled={loading}
+              autoComplete="off"
+            />
+          </div>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={loading}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              disabled={loading || !preview || !confirmReady}
+              disabled={loading || !preview || !confirmReady || !nameMatches}
               onClick={(e) => {
                 e.preventDefault()
                 handleClear()

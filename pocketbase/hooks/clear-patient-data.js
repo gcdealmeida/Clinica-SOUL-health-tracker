@@ -3,7 +3,8 @@
 //
 // Limpeza COMPLETA do paciente logado, para recomeçar um teste do zero. Apaga
 // do usuário autenticado ($apis.requireAuth):
-//   - TODOS os exams dele (qualquer type — inclusive exames reais);
+//   - os exams dele com type='importacao' (exames arquivados reais, type !=
+//     'importacao', NÃO são apagados — nem o registro nem o arquivo no storage);
 //   - TODOS os exam_imports dele (via campo exam OU content_hash, incl. órfãos);
 //   - TODAS as linhas de health_metrics dele;
 //   - TODOS os profile_biomarkers dele;
@@ -46,6 +47,13 @@ routerAdd(
     if (!auth || !auth.id) {
       return e.json(401, { error: 'Autenticação obrigatória.', code: 'UNAUTHENTICATED' })
     }
+    // Somente administradores (users.role = 'profissional') podem limpar dados.
+    if (auth.get('role') !== 'profissional') {
+      return e.json(403, {
+        error: 'Apenas administradores podem usar esta ação.',
+        code: 'FORBIDDEN',
+      })
+    }
 
     let body = {}
     try {
@@ -69,7 +77,7 @@ routerAdd(
         $app.delete(record)
         return true
       } catch (err) {
-        failures.push(record.id() + ': ' + err.message)
+        failures.push(String(record.get('id')) + ': ' + err.message)
         return false
       }
     }
@@ -118,11 +126,30 @@ routerAdd(
       return true
     }
 
+    // Exames de importação do usuário (type='importacao') — únicos exams que
+    // podem ser apagados por esta limpeza. Erro de consulta = nada apagado.
+    const importExamsOf = function () {
+      try {
+        return $app.findRecordsByFilter(
+          'exams',
+          "user = {:u} && type = 'importacao'",
+          '-created',
+          0,
+          0,
+          { u: auth.id },
+        )
+      } catch (_) {
+        return []
+      }
+    }
+
     // ---------- contagem (prévia) ----------
     const found = {}
     for (let c = 0; c < wholeCollections.length; c++) {
       found[wholeCollections[c]] = allOf(wholeCollections[c])
     }
+    // exams: só importações. Exames arquivados reais e seus arquivos ficam.
+    found.exams = importExamsOf()
 
     let prefRecord = null
     try {
@@ -178,6 +205,9 @@ routerAdd(
       const records = found[key]
       deleted[key] = 0
       for (let i = 0; i < records.length; i++) {
+        // Guarda: exames arquivados reais (type != 'importacao') nunca são apagados,
+        // nem o registro nem o arquivo no storage.
+        if (key === 'exams' && String(records[i].get('type') || '') !== 'importacao') continue
         if (del(records[i], failures)) deleted[key]++
       }
       total += deleted[key]
