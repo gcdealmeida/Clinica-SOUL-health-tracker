@@ -47,7 +47,8 @@ routerAdd(
     }
     if (
       examRecord.getString('user') !== authRecord.id &&
-      authRecord.getString('role') !== 'profissional'
+      authRecord.getString('role') !== 'profissional' &&
+      authRecord.getString('role') !== 'admin'
     ) {
       return e.json(403, { error: 'Sem permissão para analisar este exame.' })
     }

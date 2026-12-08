@@ -13,7 +13,11 @@ routerAdd(
 
     const body = e.requestInfo().body || {}
     const targetUserId =
-      authRecord.getString('role') === 'profissional' && body.userId ? body.userId : authRecord.id
+      (authRecord.getString('role') === 'profissional' ||
+        authRecord.getString('role') === 'admin') &&
+      body.userId
+        ? body.userId
+        : authRecord.id
     const variables = body.variables || ['sono', 'cafe', 'hrv', 'humor']
     const question = body.question || ''
 

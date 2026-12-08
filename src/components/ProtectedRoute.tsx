@@ -26,14 +26,16 @@ export function ProtectedRoute({ requiredRole }: ProtectedRouteProps) {
   // Usuário profissional não deve ver telas de cliente (Painel Hoje, Profile,
   // Insights, Biomarcadores...): é levado ao painel profissional. Cobrir o boot
   // com sessão já existente (refresh) e o acesso manual a essas rotas.
+  // O admin herda o acesso profissional (e pode ver as telas de cliente).
   const isProfessional = user.role === 'profissional'
+  const isClinical = user.role === 'profissional' || user.role === 'admin'
   const isClientScreen = !requiredRole // rotas dentro do bloco sem requiredRole
 
   if (isProfessional && isClientScreen) {
     return <Navigate to="/profissional" replace state={{ from: location }} />
   }
 
-  if (requiredRole && user.role !== requiredRole && user.role !== 'profissional') {
+  if (requiredRole && user.role !== requiredRole && !isClinical) {
     return <Navigate to="/" replace />
   }
 

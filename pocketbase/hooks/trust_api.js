@@ -541,7 +541,8 @@ routerAdd(
       return e.json(400, { error: 'E-mail do paciente ausente na rota.', code: 'MISSING_EMAIL' })
     }
 
-    const isProfessional = auth.getString('role') === 'profissional'
+    const isProfessional =
+      auth.getString('role') === 'profissional' || auth.getString('role') === 'admin'
     if (!isProfessional && auth.email().toLowerCase() !== email) {
       return e.json(403, {
         error: 'Sessão sem permissão para ler os dados de outro paciente.',
@@ -602,7 +603,8 @@ routerAdd(
       return e.json(400, { error: 'E-mail do paciente ausente na rota.', code: 'MISSING_EMAIL' })
     }
 
-    const isProfessional = auth.getString('role') === 'profissional'
+    const isProfessional =
+      auth.getString('role') === 'profissional' || auth.getString('role') === 'admin'
     if (!isProfessional && auth.email().toLowerCase() !== email) {
       return e.json(403, {
         error: 'Sessão sem permissão para gravar dados de outro paciente.',

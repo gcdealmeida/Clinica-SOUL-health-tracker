@@ -176,7 +176,11 @@ routerAdd(
     if (!examId) return e.json(400, { error: 'exam_id é obrigatório.' })
 
     const rec = $app.findRecordById('exams', examId)
-    if (rec.getString('user') !== auth.id && auth.getString('role') !== 'profissional') {
+    if (
+      rec.getString('user') !== auth.id &&
+      auth.getString('role') !== 'profissional' &&
+      auth.getString('role') !== 'admin'
+    ) {
       return e.json(403, { error: 'Sem permissão.' })
     }
     if (rec.getString('analysis_status') !== 'running') {
@@ -229,7 +233,11 @@ routerAdd(
     }
 
     const examRec = $app.findRecordById('exams', examId)
-    if (examRec.getString('user') !== auth.id && auth.getString('role') !== 'profissional') {
+    if (
+      examRec.getString('user') !== auth.id &&
+      auth.getString('role') !== 'profissional' &&
+      auth.getString('role') !== 'admin'
+    ) {
       return e.json(403, { error: 'Sem permissão.' })
     }
 
@@ -420,7 +428,11 @@ routerAdd(
     } catch (_) {
       return e.json(404, { error: 'Importação não encontrada.' })
     }
-    if (imp.getString('user') !== auth.id && auth.getString('role') !== 'profissional') {
+    if (
+      imp.getString('user') !== auth.id &&
+      auth.getString('role') !== 'profissional' &&
+      auth.getString('role') !== 'admin'
+    ) {
       return e.json(403, { error: 'Sem permissão.' })
     }
 

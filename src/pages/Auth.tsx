@@ -44,7 +44,7 @@ export default function AuthPage() {
   const [forgotLoading, setForgotLoading] = useState(false)
 
   const navigateByRole = (userRole: string) => {
-    if (userRole === 'profissional') {
+    if (userRole === 'profissional' || userRole === 'admin') {
       navigate('/profissional')
     } else {
       navigate('/')
@@ -66,8 +66,8 @@ export default function AuthPage() {
       // bloquear nenhum dos dois tipos de login — a aba escolhida apenas
       // indica o tipo de acesso esperado.
       if (
-        (accessType === 'profissional' && u.role !== 'profissional') ||
-        (accessType === 'cliente' && u.role === 'profissional')
+        (accessType === 'profissional' && u.role !== 'profissional' && u.role !== 'admin') ||
+        (accessType === 'cliente' && (u.role === 'profissional' || u.role === 'admin'))
       ) {
         toast.info(
           accessType === 'profissional'

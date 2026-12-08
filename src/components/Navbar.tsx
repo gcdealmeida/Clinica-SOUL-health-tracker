@@ -23,6 +23,8 @@ export function Navbar({ currentTab }: NavbarProps) {
   const navigate = useNavigate()
 
   const isProfissional = user?.role === 'profissional'
+  // Admin herda o acesso profissional: vê a navegação de cliente e o Acompanhamento.
+  const isAdmin = user?.role === 'admin'
 
   // Navegação superior enxuta (padrão Guava): 6 destinos — SOMENTE visão cliente.
   // Registrar, Exames & Dietas, Refeições e Diário Emocional continuam com
@@ -40,7 +42,9 @@ export function Navbar({ currentTab }: NavbarProps) {
   // Papel profissional não recebe a navegação de paciente: só o link do painel clínico.
   const navItems = isProfissional
     ? [{ to: '/profissional', label: 'Acompanhamento', icon: Users }]
-    : clientNavItems
+    : isAdmin
+      ? [...clientNavItems, { to: '/profissional', label: 'Acompanhamento', icon: Users }]
+      : clientNavItems
 
   return (
     <header className="sticky top-0 z-40 w-full border-b bg-card/95 backdrop-blur shadow-sm">
