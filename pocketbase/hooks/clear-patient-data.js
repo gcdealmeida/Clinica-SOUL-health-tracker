@@ -47,8 +47,9 @@ routerAdd(
     if (!auth || !auth.id) {
       return e.json(401, { error: 'Autenticação obrigatória.', code: 'UNAUTHENTICATED' })
     }
-    // Somente administradores (users.role = 'profissional') podem limpar dados.
-    if (auth.get('role') !== 'profissional') {
+    // Somente administradores (users.role = 'admin') podem limpar dados.
+    // Profissional puro (p.ex. Dra. Carolina) recebe 403.
+    if (auth.get('role') !== 'admin') {
       return e.json(403, {
         error: 'Apenas administradores podem usar esta ação.',
         code: 'FORBIDDEN',

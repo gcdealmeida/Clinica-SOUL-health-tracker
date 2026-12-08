@@ -33,8 +33,8 @@ import PendenciesSection from '@/components/sources/PendenciesSection'
 
 export default function SourcesPage() {
   const userName = pb.authStore.record?.name || 'Você'
-  // Administrador = profissional (users.role). Só ele vê as limpezas em massa.
-  const isAdmin = pb.authStore.record?.role === 'profissional'
+  // Administrador = papel 'admin' (users.role). Só ele vê as limpezas em massa.
+  const isAdmin = pb.authStore.record?.role === 'admin'
   // Nome do dono dos dados: a limpeza só executa se for digitado exatamente.
   const patientName = String(pb.authStore.record?.name ?? '')
 
