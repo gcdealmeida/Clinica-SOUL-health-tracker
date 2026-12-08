@@ -19,7 +19,6 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { WEARABLE_SERVICES } from '@/components/menu/wearableServicesData'
-import ExamUploadSection from '@/components/sources/ExamUploadSection'
 import ExamArchiveSection from '@/components/sources/ExamArchiveSection'
 import { ImportFilesSection } from '@/components/sources/ImportFilesSection'
 import ClearImportsSection from '@/components/sources/ClearImportsSection'
@@ -50,10 +49,6 @@ export default function SourcesPage() {
 
         {/* Módulo Exames — Passo 1 do novo fluxo: guardar, ver, baixar/compartilhar */}
         <ExamArchiveSection />
-
-        {/* Upload Files / Downloads Exames */}
-        <ExamUploadSection />
-
         {/* Importação inteligente de arquivos (PDF/JPG/PNG/DOCX/XLSX/CSV/TXT) */}
         <ImportFilesSection />
 
