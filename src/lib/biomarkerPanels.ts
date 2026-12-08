@@ -382,6 +382,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
       'transaminase glutamico oxalacetica',
       'transaminase glutamico oxalacetica got ast',
       'aspartato aminotransferase',
+      'sgot',
     ],
   },
   {
@@ -401,6 +402,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
       'transaminase glutamico piruvica',
       'transaminase glutamico piruvica gpt alt',
       'alanina aminotransferase',
+      'sgpt',
     ],
   },
   {
@@ -456,7 +458,7 @@ export const PANEL_MARKERS: MarkerSpec[] = [
     group: 'liver_pancreas',
     unit: 'U/L',
     range: [8, 61],
-    aliases: ['ggt', 'gama gt', 'gama glutamil transferase'],
+    aliases: ['ggt', 'gama gt', 'gamma gt', 'gama glutamil transferase'],
   },
 
   // -------------------------------------------------- SAÚDE METABÓLICA
